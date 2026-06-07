@@ -24,7 +24,7 @@ local reactor_profiles = {
 local radiation_kinds = {
   alpha = {
     label = "A",
-    color = {r = 1.00, g = 0.78, b = 0.18, a = 0.85},
+    color = {r = 0.95, g = 0.12, b = 0.85, a = 0.85},
     damage_type = "fk-alpha-radiation",
     max_inventory = 100,
     buildup_per_second = 1.45,
@@ -39,7 +39,7 @@ local radiation_kinds = {
   },
   beta = {
     label = "B",
-    color = {r = 0.25, g = 0.95, b = 1.00, a = 0.80},
+    color = {r = 0.20, g = 1.00, b = 0.25, a = 0.80},
     damage_type = "fk-beta-radiation",
     max_inventory = 100,
     buildup_per_second = 1.15,
@@ -54,7 +54,7 @@ local radiation_kinds = {
   },
   gamma = {
     label = "G",
-    color = {r = 0.75, g = 0.35, b = 1.00, a = 0.70},
+    color = {r = 1.00, g = 0.74, b = 0.10, a = 0.78},
     damage_type = "fk-gamma-radiation",
     max_inventory = 100,
     buildup_per_second = 0.85,
@@ -69,7 +69,7 @@ local radiation_kinds = {
   },
   neutron = {
     label = "N",
-    color = {r = 0.20, g = 1.00, b = 0.25, a = 0.75},
+    color = {r = 0.15, g = 0.82, b = 1.00, a = 0.78},
     damage_type = "fk-neutron-radiation",
     max_inventory = 100,
     buildup_per_second = 0.70,

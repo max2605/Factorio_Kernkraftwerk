@@ -15,6 +15,13 @@ Initialer Factorio-2.0-Mod fuer Wasserreaktoren und Strahlung.
 - Strahlungsinventar baut sich mit Laufzeit auf und zerfaellt nach Abschaltung je Strahlungsart
 - Debug-Partikel fuer Alpha, Beta, Gamma und Neutronen per `/fk-radiation-debug`
 
+## Debug-Farben
+
+- `A` Magenta/Lila: Alpha, angelehnt an das magenta-gelbe Strahlenwarnsymbol.
+- `B` Gruen: Beta/Elektronen, als wissenschaftliche Teilchenvisualisierung.
+- `G` Gelb/Orange: Gamma/Fotonenenergie.
+- `N` Cyan/Blau: Neutronen, als neutrale Teilchenvisualisierung.
+
 ## Debug-Befehle
 
 - `/fk-radiation-debug` schaltet sichtbare A/B/G/N-Partikel um.
