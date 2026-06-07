@@ -39,6 +39,9 @@ Initialer Factorio-2.0-Mod fuer Wasserreaktoren und Strahlung.
 - Bleiverstaerkte Betonwaende kombinieren Masse und Beton/Borcarbid und bremsen Gamma sowie Neutronen besser.
 - Partikelschaden basiert auf deponierter Energie, Naehe und Restgeschwindigkeit.
 - Wandmaterialien koennen Partikelenergie verlieren lassen, Partikel absorbieren oder die Flugbahn streuen.
+- Baeume wirken als organisches Material, Felsen/Ressourcen als mineralisches Material und Maschinen/Gebaeude als Metall.
+- Wasser-Tiles und wasserhaltige Rohr-/Tankentitaeten moderieren Neutronen; boriertes Wasser und schweres Wasser haben eigene Profile.
+- Biter, Spitter, Wuermer und Spawner nehmen Strahlungsschaden, blockieren aber keine Partikel wie eine Wand.
 
 ## Transportmodell
 

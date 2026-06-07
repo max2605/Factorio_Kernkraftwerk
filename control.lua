@@ -121,6 +121,83 @@ local default_wall_shielding = {
   neutron = {energy_loss = 0.18, absorb = 0.04, scatter = 0.25, speed_loss = 0.18, capture_gamma = 0.01}
 }
 
+local world_materials = {
+  organic = {
+    alpha = {energy_loss = 0.70, absorb = 0.28, scatter = 0.08, speed_loss = 0.50},
+    beta = {energy_loss = 0.30, absorb = 0.08, scatter = 0.10, speed_loss = 0.18},
+    gamma = {energy_loss = 0.04, absorb = 0.01, scatter = 0.03, speed_loss = 0.01},
+    neutron = {energy_loss = 0.08, absorb = 0.01, scatter = 0.12, speed_loss = 0.08}
+  },
+  mineral = {
+    alpha = {energy_loss = 0.94, absorb = 0.70, scatter = 0.08, speed_loss = 0.75},
+    beta = {energy_loss = 0.54, absorb = 0.20, scatter = 0.18, speed_loss = 0.40},
+    gamma = {energy_loss = 0.12, absorb = 0.04, scatter = 0.08, speed_loss = 0.03},
+    neutron = {energy_loss = 0.18, absorb = 0.03, scatter = 0.28, speed_loss = 0.16, capture_gamma = 0.01}
+  },
+  metal = {
+    alpha = {energy_loss = 0.90, absorb = 0.60, scatter = 0.08, speed_loss = 0.68},
+    beta = {energy_loss = 0.46, absorb = 0.16, scatter = 0.16, speed_loss = 0.32},
+    gamma = {energy_loss = 0.18, absorb = 0.08, scatter = 0.10, speed_loss = 0.03},
+    neutron = {energy_loss = 0.06, absorb = 0.01, scatter = 0.10, speed_loss = 0.04}
+  },
+  water = {
+    alpha = {energy_loss = 0.98, absorb = 0.85, scatter = 0.06, speed_loss = 0.82},
+    beta = {energy_loss = 0.58, absorb = 0.20, scatter = 0.16, speed_loss = 0.44},
+    gamma = {energy_loss = 0.08, absorb = 0.02, scatter = 0.08, speed_loss = 0.02},
+    neutron = {energy_loss = 0.56, absorb = 0.08, scatter = 0.55, speed_loss = 0.48, capture_gamma = 0.03}
+  },
+  borated_fluid = {
+    alpha = {energy_loss = 0.98, absorb = 0.88, scatter = 0.06, speed_loss = 0.84},
+    beta = {energy_loss = 0.62, absorb = 0.24, scatter = 0.18, speed_loss = 0.48},
+    gamma = {energy_loss = 0.10, absorb = 0.03, scatter = 0.10, speed_loss = 0.02},
+    neutron = {energy_loss = 0.68, absorb = 0.32, scatter = 0.42, speed_loss = 0.52, capture_gamma = 0.28}
+  },
+  heavy_water = {
+    alpha = {energy_loss = 0.98, absorb = 0.86, scatter = 0.06, speed_loss = 0.84},
+    beta = {energy_loss = 0.60, absorb = 0.22, scatter = 0.18, speed_loss = 0.46},
+    gamma = {energy_loss = 0.09, absorb = 0.02, scatter = 0.08, speed_loss = 0.02},
+    neutron = {energy_loss = 0.62, absorb = 0.12, scatter = 0.60, speed_loss = 0.56, capture_gamma = 0.06}
+  }
+}
+
+local biological_target_damage = {
+  alpha = 0.80,
+  beta = 0.65,
+  gamma = 0.55,
+  neutron = 0.95
+}
+
+local metal_entity_types = {
+  ["accumulator"] = true,
+  ["ammo-turret"] = true,
+  ["assembling-machine"] = true,
+  ["beacon"] = true,
+  ["boiler"] = true,
+  ["burner-generator"] = true,
+  ["container"] = true,
+  ["electric-energy-interface"] = true,
+  ["electric-pole"] = true,
+  ["furnace"] = true,
+  ["generator"] = true,
+  ["inserter"] = true,
+  ["lab"] = true,
+  ["lamp"] = true,
+  ["logistic-container"] = true,
+  ["mining-drill"] = true,
+  ["pipe"] = true,
+  ["pipe-to-ground"] = true,
+  ["pump"] = true,
+  ["radar"] = true,
+  ["reactor"] = true,
+  ["roboport"] = true,
+  ["rocket-silo"] = true,
+  ["solar-panel"] = true,
+  ["splitter"] = true,
+  ["storage-tank"] = true,
+  ["transport-belt"] = true,
+  ["underground-belt"] = true
+}
+
 local beta_safe_armors = {
   ["heavy-armor"] = true,
   ["modular-armor"] = true,
@@ -466,6 +543,183 @@ local function maybe_emit_capture_gamma(particle, wall, shield, seed)
   return true
 end
 
+local function draw_world_material_hit(particle, surface, position, hit_type)
+  if not storage.fk.debug_particles then
+    return
+  end
+
+  local style = hit_debug_style(hit_type, particle)
+  local color = {
+    r = style.color.r,
+    g = style.color.g,
+    b = style.color.b,
+    a = 0.42
+  }
+
+  rendering.draw_circle({
+    surface = surface,
+    target = {position = position},
+    color = color,
+    radius = 0.18,
+    width = 1,
+    filled = false,
+    time_to_live = particle_interval + 4
+  })
+end
+
+local function apply_material_profile(particle, surface, position, material_name, shield, seed)
+  local material_proxy = {
+    name = material_name,
+    position = position,
+    surface = surface,
+    unit_number = math.floor(position.x * 1000 + position.y * 100)
+  }
+  local absorbed = deterministic_unit(seed) < (shield.absorb or 0)
+  local scattered = false
+  local capture_gamma = false
+
+  if absorbed then
+    particle.energy = 0
+  else
+    particle.energy = particle.energy * (1 - shield.energy_loss)
+    particle.vx = particle.vx * (1 - shield.speed_loss)
+    particle.vy = particle.vy * (1 - shield.speed_loss)
+    scattered = scatter_particle(particle, shield, material_proxy)
+    capture_gamma = maybe_emit_capture_gamma(particle, material_proxy, shield, seed)
+  end
+
+  if capture_gamma then
+    draw_world_material_hit(particle, surface, position, "capture_gamma")
+  elseif absorbed then
+    draw_world_material_hit(particle, surface, position, "absorbed")
+  elseif scattered then
+    draw_world_material_hit(particle, surface, position, "scattered")
+  else
+    draw_world_material_hit(particle, surface, position, "slowed")
+  end
+end
+
+local function tile_material(surface, position)
+  local tile = surface.get_tile(math.floor(position.x), math.floor(position.y))
+  if tile and tile.valid and string.find(tile.name, "water", 1, true) then
+    return "water"
+  end
+
+  return nil
+end
+
+local function fluid_material(entity)
+  local ok, fluidbox = pcall(function()
+    return entity.fluidbox
+  end)
+
+  if not ok or not fluidbox then
+    return nil
+  end
+
+  local length_ok, length = pcall(function()
+    return #fluidbox
+  end)
+
+  if not length_ok then
+    return nil
+  end
+
+  for i = 1, length do
+    local slot_ok, fluid = pcall(function()
+      return fluidbox[i]
+    end)
+
+    if slot_ok and fluid and fluid.name then
+      if fluid.name == "fk-borated-water" then
+        return "borated_fluid"
+      end
+
+      if fluid.name == "fk-heavy-water" then
+        return "heavy_water"
+      end
+
+      if fluid.name == "water" or fluid.name == "fk-feedwater" or fluid.name == "fk-distilled-water" then
+        return "water"
+      end
+    end
+  end
+
+  return nil
+end
+
+local function entity_material(entity)
+  if not entity or not entity.valid or entity.type == "wall" or entity.type == "character" then
+    return nil
+  end
+
+  if entity.type == "unit" or entity.type == "unit-spawner" then
+    return nil
+  end
+
+  if entity.type == "turret" and entity.force and entity.force.name == "enemy" then
+    return nil
+  end
+
+  if entity.type == "tree" then
+    return "organic"
+  end
+
+  if entity.type == "resource" then
+    return "mineral"
+  end
+
+  if entity.type == "simple-entity" or entity.type == "simple-entity-with-owner" then
+    if string.find(entity.name, "rock", 1, true) then
+      return "mineral"
+    end
+
+    return "organic"
+  end
+
+  local fluid = fluid_material(entity)
+  if fluid then
+    return fluid
+  end
+
+  if metal_entity_types[entity.type] then
+    return "metal"
+  end
+
+  return nil
+end
+
+local function apply_world_materials(particle, surface, position)
+  local tile = tile_material(surface, position)
+  if tile then
+    local shield = world_materials[tile][particle.kind]
+    local seed = particle.age + position.x * 13 + position.y * 17
+    apply_material_profile(particle, surface, position, tile, shield, seed)
+  end
+
+  if particle.energy <= 0.025 then
+    return
+  end
+
+  local entities = surface.find_entities_filtered({
+    area = {
+      {position.x - 0.28, position.y - 0.28},
+      {position.x + 0.28, position.y + 0.28}
+    },
+    limit = 4
+  })
+
+  for _, entity in pairs(entities) do
+    local material = entity_material(entity)
+    if material then
+      local shield = world_materials[material][particle.kind]
+      local seed = particle.age + (entity.unit_number or 1) * 23 + position.x * 29 + position.y * 31
+      apply_material_profile(particle, surface, position, material, shield, seed)
+      return
+    end
+  end
+end
+
 local function apply_wall_shielding(particle, wall)
   local material = wall_shielding[wall.name] or default_wall_shielding
   local shield = material[particle.kind] or default_wall_shielding[particle.kind]
@@ -553,6 +807,36 @@ local function armor_damage_modifier(player, kind)
   return 1
 end
 
+local function damage_biological_targets(surface, position, particle, profile)
+  local targets = surface.find_entities_filtered({
+    area = {
+      {position.x - profile.hit_radius, position.y - profile.hit_radius},
+      {position.x + profile.hit_radius, position.y + profile.hit_radius}
+    },
+    force = "enemy",
+    type = {"unit", "unit-spawner", "turret"},
+    limit = 4
+  })
+
+  for _, target in pairs(targets) do
+    if target.valid then
+      local range = distance(position, target.position)
+      if range <= profile.hit_radius then
+        local proximity = 1 - (range / profile.hit_radius)
+        local amount = profile.damage
+          * particle.energy
+          * (biological_target_damage[particle.kind] or 0.5)
+          * proximity
+
+        if amount > 0 then
+          target.damage(amount, "neutral", profile.damage_type)
+          particle.energy = particle.energy * (1 - math.min(0.35, (profile.deposit_fraction or 0.1) * proximity))
+        end
+      end
+    end
+  end
+end
+
 local function draw_particle(particle, kind_profile, surface)
   if not storage.fk.debug_particles then
     return
@@ -611,6 +895,12 @@ local function update_particles(ticks)
       local wall = wall_between(surface, previous_position, position)
       if wall then
         apply_wall_shielding(particle, wall)
+      else
+        apply_world_materials(particle, surface, position)
+      end
+
+      if particle.energy > 0.025 then
+        damage_biological_targets(surface, position, particle, profile)
       end
 
       for _, player in pairs(game.connected_players) do
