@@ -1,10 +1,10 @@
 local item_sounds = require("__base__.prototypes.item_sounds")
 
-local function make_reactor_item(name, order)
+local function make_reactor_item(name, order, icon)
   return {
     type = "item",
     name = name,
-    icon = "__base__/graphics/icons/nuclear-reactor.png",
+    icon = icon,
     subgroup = "energy",
     order = order,
     inventory_move_sound = item_sounds.reactor_inventory_move,
@@ -16,8 +16,16 @@ local function make_reactor_item(name, order)
 end
 
 data:extend({
-  make_reactor_item("fk-swr-reactor", "f[nuclear-energy]-a[fk-swr-reactor]"),
-  make_reactor_item("fk-dwr-reactor", "f[nuclear-energy]-b[fk-dwr-reactor]"),
+  make_reactor_item(
+    "fk-swr-reactor",
+    "f[nuclear-energy]-a[fk-swr-reactor]",
+    "__Factorio_Kernkraftwerk__/graphics/icons/rbmk-reactor.png"
+  ),
+  make_reactor_item(
+    "fk-dwr-reactor",
+    "f[nuclear-energy]-b[fk-dwr-reactor]",
+    "__base__/graphics/icons/nuclear-reactor.png"
+  ),
   {
     type = "item",
     name = "fk-reactor-control-unit",

@@ -10,6 +10,15 @@ Initialer Factorio-2.0-Mod fuer Wasserreaktoren und Strahlung.
 - Mauern reduzieren Strahlung entlang der Linie zwischen Reaktor und Spieler
 - Bleischutzmodule reduzieren Gamma-Schaden, kosten aber Laufgeschwindigkeit
 - Verstaerkter Strahlenschutzanzug schuetzt gegen Alpha/Beta und bietet ein Equipment-Grid
+- Reaktoren strahlen erst, nachdem sie Brennstoff gebrannt haben
+- Strahlungsinventar baut sich mit Laufzeit auf und zerfaellt nach Abschaltung je Strahlungsart
+- Debug-Partikel fuer Alpha, Beta, Gamma und Neutronen per `/fk-radiation-debug`
+
+## Debug-Befehle
+
+- `/fk-radiation-debug` schaltet sichtbare A/B/G/N-Partikel um.
+- `/fk-radiation-status` zeigt Aktivierung, Laufzeit und Strahlungsinventar des ausgewaehlten Reaktors.
+- `/fk-radiation-clear` entfernt simulierte Partikel.
 
 ## Entwicklungsumgebung
 
