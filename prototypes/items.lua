@@ -1,0 +1,107 @@
+local item_sounds = require("__base__.prototypes.item_sounds")
+
+local function make_reactor_item(name, order)
+  return {
+    type = "item",
+    name = name,
+    icon = "__base__/graphics/icons/nuclear-reactor.png",
+    subgroup = "energy",
+    order = order,
+    inventory_move_sound = item_sounds.reactor_inventory_move,
+    pick_sound = item_sounds.reactor_inventory_pickup,
+    drop_sound = item_sounds.reactor_inventory_move,
+    place_result = name,
+    stack_size = 10
+  }
+end
+
+data:extend({
+  make_reactor_item("fk-swr-reactor", "f[nuclear-energy]-a[fk-swr-reactor]"),
+  make_reactor_item("fk-dwr-reactor", "f[nuclear-energy]-b[fk-dwr-reactor]"),
+  {
+    type = "item",
+    name = "fk-reactor-control-unit",
+    icon = "__base__/graphics/icons/processing-unit.png",
+    subgroup = "intermediate-product",
+    order = "n[fk-reactor-control-unit]",
+    inventory_move_sound = item_sounds.electric_large_inventory_move,
+    pick_sound = item_sounds.electric_large_inventory_pickup,
+    drop_sound = item_sounds.electric_large_inventory_move,
+    stack_size = 50
+  },
+  {
+    type = "item",
+    name = "fk-boron-carbide",
+    icon = "__base__/graphics/icons/stone-brick.png",
+    subgroup = "raw-material",
+    order = "c[fk-boron-carbide]",
+    inventory_move_sound = item_sounds.resource_inventory_move,
+    pick_sound = item_sounds.resource_inventory_pickup,
+    drop_sound = item_sounds.resource_inventory_move,
+    stack_size = 100
+  },
+  {
+    type = "item",
+    name = "fk-lead-plate",
+    icon = "__base__/graphics/icons/steel-plate.png",
+    subgroup = "raw-material",
+    order = "b[fk-lead-plate]",
+    inventory_move_sound = item_sounds.metal_large_inventory_move,
+    pick_sound = item_sounds.metal_large_inventory_pickup,
+    drop_sound = item_sounds.metal_large_inventory_move,
+    stack_size = 100
+  },
+  {
+    type = "item",
+    name = "fk-lead-shielding-module",
+    icon = "__base__/graphics/icons/battery.png",
+    subgroup = "equipment",
+    order = "g[shield]-a[fk-lead-shielding-module]",
+    inventory_move_sound = item_sounds.electric_large_inventory_move,
+    pick_sound = item_sounds.electric_large_inventory_pickup,
+    drop_sound = item_sounds.electric_large_inventory_move,
+    place_as_equipment_result = "fk-lead-shielding-module",
+    stack_size = 20
+  },
+  {
+    type = "armor",
+    name = "fk-reinforced-radiation-suit",
+    icon = "__base__/graphics/icons/modular-armor.png",
+    subgroup = "armor",
+    order = "c[modular-armor]-b[fk-reinforced-radiation-suit]",
+    inventory_move_sound = item_sounds.armor_large_inventory_move,
+    pick_sound = item_sounds.armor_large_inventory_pickup,
+    drop_sound = item_sounds.armor_large_inventory_move,
+    stack_size = 1,
+    infinite = true,
+    equipment_grid = "fk-radiation-suit-grid",
+    inventory_size_bonus = 20,
+    resistances = {
+      {
+        type = "physical",
+        decrease = 6,
+        percent = 25
+      },
+      {
+        type = "fire",
+        decrease = 0,
+        percent = 30
+      },
+      {
+        type = "fk-alpha-radiation",
+        decrease = 10,
+        percent = 80
+      },
+      {
+        type = "fk-beta-radiation",
+        decrease = 8,
+        percent = 65
+      },
+      {
+        type = "fk-gamma-radiation",
+        decrease = 2,
+        percent = 15
+      }
+    }
+  }
+})

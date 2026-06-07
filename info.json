@@ -1,0 +1,11 @@
+{
+  "name": "Factorio_Kernkraftwerk",
+  "version": "0.1.0",
+  "title": "Factorio Kernkraftwerk",
+  "author": "Codes AI, max2605",
+  "factorio_version": "2.0",
+  "dependencies": [
+    "base >= 2.0"
+  ],
+  "description": "Fuegt SWR- und DWR-Reaktoren, Moderator-/Chemiefluide, Bleischutzmodule und eine erste Strahlungslogik mit Alpha-, Beta-, Gamma- und Neutronenschaden hinzu."
+}

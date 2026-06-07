@@ -1,0 +1,7 @@
+require("prototypes.damage-types")
+require("prototypes.fluids")
+require("prototypes.equipment")
+require("prototypes.items")
+require("prototypes.entities")
+require("prototypes.recipes")
+require("prototypes.technology")
