@@ -64,6 +64,10 @@ Zielumgebung: Windows.
 
 Zum lokalen Testen den Ordner in den Factorio-Modordner kopieren oder als ZIP mit dem Namen `Factorio_Kernkraftwerk_0.1.0.zip` packen.
 
+## Designanforderungen
+
+Die weitere Mod-Architektur basiert auf [docs/design-requirements.md](docs/design-requirements.md). Diese Spezifikation wurde aus dem DOCX-Konzept `PWR, BWR und Factorio-Kernenergie.docx` uebernommen und dient als Grundlage fuer kommende Implementierungs-Issues.
+
 ## Issue-Referenz
 
 Initiale Nutzeranforderung: <https://github.com/max2605/Factorio_Kernkraftwerk/issues/1>
