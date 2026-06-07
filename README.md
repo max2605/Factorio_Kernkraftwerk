@@ -27,6 +27,10 @@ Initialer Factorio-2.0-Mod fuer Wasserreaktoren und Strahlung.
 - `/fk-radiation-debug` schaltet sichtbare A/B/G/N-Partikel um.
 - `/fk-radiation-status` zeigt Aktivierung, Laufzeit und Strahlungsinventar des ausgewaehlten Reaktors.
 - `/fk-radiation-clear` entfernt simulierte Partikel.
+- `/kk-test` gibt Testitems, setzt Cheatmode, erforscht Technologien und schaltet Partikeldebug ein.
+- `/kk-test arena` baut ein kleines Testfeld mit befeuertem DWR, Steinmauer, Bleiwand und bleiverstaerkter Betonwand.
+- `/kk-test clear` loescht simulierte Partikel und Debug-Renderings.
+- `/fk-test` ist ein Alias fuer `/kk-test`.
 
 ## Abschirmung
 

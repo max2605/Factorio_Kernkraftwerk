@@ -610,6 +610,121 @@ local function print_selected_reactor_status(player)
   )
 end
 
+local test_items = {
+  {name = "fk-swr-reactor", count = 2},
+  {name = "fk-dwr-reactor", count = 2},
+  {name = "uranium-fuel-cell", count = 50},
+  {name = "stone-wall", count = 200},
+  {name = "fk-lead-wall", count = 200},
+  {name = "fk-lead-reinforced-concrete-wall", count = 200},
+  {name = "fk-reinforced-radiation-suit", count = 1},
+  {name = "fk-lead-shielding-module", count = 10}
+}
+
+local function give_test_items(player)
+  player.cheat_mode = true
+  player.surface.always_day = true
+  pcall(function()
+    player.force.research_all_technologies()
+  end)
+
+  for _, item in pairs(test_items) do
+    player.insert({name = item.name, count = item.count})
+  end
+
+  storage.fk.debug_particles = true
+  player.print("Kernkraftwerk-Testsetup: Items erhalten, Cheatmode aktiv, Technologien erforscht, Partikeldebug AN.")
+end
+
+local function try_create(surface, name, position, force)
+  if surface.can_place_entity({name = name, position = position, force = force}) then
+    return surface.create_entity({name = name, position = position, force = force})
+  end
+
+  return nil
+end
+
+local function build_test_wall_line(surface, name, x, center_y, force)
+  local placed = 0
+
+  for y = center_y - 10, center_y + 10 do
+    if try_create(surface, name, {x = x, y = y}, force) then
+      placed = placed + 1
+    end
+  end
+
+  return placed
+end
+
+local function build_test_arena(player)
+  local surface = player.surface
+  local base_position = {
+    x = math.floor(player.position.x) + 8,
+    y = math.floor(player.position.y)
+  }
+  local reactor_position = surface.find_non_colliding_position("fk-dwr-reactor", base_position, 12, 1) or base_position
+  local reactor = try_create(surface, "fk-dwr-reactor", reactor_position, player.force)
+
+  if reactor and reactor.valid then
+    local fuel_inventory = reactor.get_fuel_inventory()
+    if fuel_inventory then
+      fuel_inventory.insert({name = "uranium-fuel-cell", count = 1})
+    end
+  end
+
+  local wall_y = math.floor(reactor_position.y)
+  local stone = build_test_wall_line(surface, "stone-wall", math.floor(reactor_position.x) + 4, wall_y, player.force)
+  local lead = build_test_wall_line(surface, "fk-lead-wall", math.floor(reactor_position.x) + 7, wall_y, player.force)
+  local concrete = build_test_wall_line(
+    surface,
+    "fk-lead-reinforced-concrete-wall",
+    math.floor(reactor_position.x) + 10,
+    wall_y,
+    player.force
+  )
+
+  storage.fk.debug_particles = true
+  player.print(
+    string.format(
+      "Kernkraftwerk-Testarena: DWR=%s, Stein=%d, Blei=%d, Bleibeton=%d. Warte kurz, bis das Inventar hochlaeuft.",
+      reactor and "gebaut" or "nicht gebaut",
+      stone,
+      lead,
+      concrete
+    )
+  )
+end
+
+local function clear_test_particles(player)
+  storage.fk.particles = {}
+  rendering.clear("Factorio_Kernkraftwerk")
+  player.print("Kernkraftwerk-Testsetup: Partikel und Debug-Renderings geloescht.")
+end
+
+local function run_kk_test_command(command)
+  ensure_storage()
+
+  if not command.player_index then
+    return
+  end
+
+  local player = game.get_player(command.player_index)
+  if not player or not player.valid then
+    return
+  end
+
+  local parameter = (command.parameter or ""):lower()
+  if parameter == "arena" then
+    give_test_items(player)
+    build_test_arena(player)
+  elseif parameter == "clear" then
+    clear_test_particles(player)
+  else
+    give_test_items(player)
+    player.print("Nutze `/kk-test arena` fuer ein gebautes Testfeld oder `/kk-test clear` zum Aufraeumen.")
+  end
+end
+
 script.on_init(function()
   ensure_storage()
 end)
@@ -647,6 +762,9 @@ commands.add_command("fk-radiation-clear", "Entfernt simulierte Strahlungspartik
     game.get_player(command.player_index).print("Kernkraftwerk-Partikel wurden geloescht.")
   end
 end)
+
+commands.add_command("kk-test", "Kernkraftwerk-Testsetup. Optional: `/kk-test arena` oder `/kk-test clear`.", run_kk_test_command)
+commands.add_command("fk-test", "Alias fuer `/kk-test`.", run_kk_test_command)
 
 script.on_event(defines.events.on_tick, function(event)
   ensure_storage()
