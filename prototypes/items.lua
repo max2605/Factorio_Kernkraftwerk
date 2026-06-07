@@ -159,14 +159,14 @@ data:extend({
     "fk-hot-spent-fuel-assembly",
     "intermediate-product",
     "n[fk-waste]-a[fk-hot-spent-fuel-assembly]",
-    "__base__/graphics/icons/used-up-uranium-fuel-cell.png",
+    "__base__/graphics/icons/depleted-uranium-fuel-cell.png",
     10
   ),
   make_material_item(
     "fk-cooled-spent-fuel-assembly",
     "intermediate-product",
     "n[fk-waste]-b[fk-cooled-spent-fuel-assembly]",
-    "__base__/graphics/icons/used-up-uranium-fuel-cell.png",
+    "__base__/graphics/icons/depleted-uranium-fuel-cell.png",
     10
   ),
   make_material_item(

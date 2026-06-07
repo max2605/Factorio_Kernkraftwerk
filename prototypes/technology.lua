@@ -73,7 +73,7 @@ data:extend({
     name = "fk-nuclear-waste-management",
     icon = "__base__/graphics/technology/kovarex-enrichment-process.png",
     icon_size = 256,
-    prerequisites = {"fk-water-reactors", "fk-radiation-protection"},
+    prerequisites = {"fk-radiation-protection"},
     unit = {
       count = 450,
       ingredients = {

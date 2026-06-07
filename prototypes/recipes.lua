@@ -414,7 +414,7 @@ data:extend({
   {
     type = "recipe",
     name = "fk-spent-fuel-cooling",
-    icon = "__base__/graphics/icons/used-up-uranium-fuel-cell.png",
+    icon = "__base__/graphics/icons/depleted-uranium-fuel-cell.png",
     category = "fk-nuclear-operation",
     enabled = false,
     energy_required = 30,
