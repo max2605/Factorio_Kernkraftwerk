@@ -15,6 +15,21 @@ local function make_reactor_item(name, order, icon)
   }
 end
 
+local function make_wall_item(name, order, icons)
+  return {
+    type = "item",
+    name = name,
+    icons = icons,
+    subgroup = "defensive-structure",
+    order = order,
+    inventory_move_sound = item_sounds.concrete_inventory_move,
+    pick_sound = item_sounds.concrete_inventory_pickup,
+    drop_sound = item_sounds.concrete_inventory_move,
+    place_result = name,
+    stack_size = 100
+  }
+end
+
 data:extend({
   make_reactor_item(
     "fk-swr-reactor",
@@ -71,6 +86,23 @@ data:extend({
     place_as_equipment_result = "fk-lead-shielding-module",
     stack_size = 20
   },
+  make_wall_item(
+    "fk-lead-wall",
+    "a[stone-wall]-b[fk-lead-wall]",
+    {
+      {icon = "__base__/graphics/icons/wall.png", icon_size = 64, tint = {r = 0.62, g = 0.66, b = 0.70, a = 1}},
+      {icon = "__base__/graphics/icons/steel-plate.png", icon_size = 64, scale = 0.34, shift = {8, 8}}
+    }
+  ),
+  make_wall_item(
+    "fk-lead-reinforced-concrete-wall",
+    "a[stone-wall]-c[fk-lead-reinforced-concrete-wall]",
+    {
+      {icon = "__base__/graphics/icons/wall.png", icon_size = 64, tint = {r = 0.72, g = 0.74, b = 0.76, a = 1}},
+      {icon = "__base__/graphics/icons/concrete.png", icon_size = 64, scale = 0.32, shift = {-8, 8}},
+      {icon = "__base__/graphics/icons/steel-plate.png", icon_size = 64, scale = 0.26, shift = {9, -8}}
+    }
+  ),
   {
     type = "armor",
     name = "fk-reinforced-radiation-suit",

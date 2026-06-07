@@ -64,6 +64,8 @@ data:extend({
     },
     effects = {
       {type = "unlock-recipe", recipe = "fk-lead-shielding-module"},
+      {type = "unlock-recipe", recipe = "fk-lead-wall"},
+      {type = "unlock-recipe", recipe = "fk-lead-reinforced-concrete-wall"},
       {type = "unlock-recipe", recipe = "fk-reinforced-radiation-suit"}
     },
     order = "e-p-b-c"

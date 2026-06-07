@@ -151,6 +151,34 @@ data:extend({
   },
   {
     type = "recipe",
+    name = "fk-lead-wall",
+    enabled = false,
+    energy_required = 2,
+    ingredients = {
+      {type = "item", name = "stone-wall", amount = 1},
+      {type = "item", name = "fk-lead-plate", amount = 4}
+    },
+    results = {
+      {type = "item", name = "fk-lead-wall", amount = 1}
+    }
+  },
+  {
+    type = "recipe",
+    name = "fk-lead-reinforced-concrete-wall",
+    enabled = false,
+    energy_required = 3,
+    ingredients = {
+      {type = "item", name = "stone-wall", amount = 1},
+      {type = "item", name = "concrete", amount = 10},
+      {type = "item", name = "fk-lead-plate", amount = 6},
+      {type = "item", name = "fk-boron-carbide", amount = 1}
+    },
+    results = {
+      {type = "item", name = "fk-lead-reinforced-concrete-wall", amount = 1}
+    }
+  },
+  {
+    type = "recipe",
     name = "fk-reinforced-radiation-suit",
     enabled = false,
     energy_required = 20,
