@@ -559,6 +559,20 @@ data:extend({
   },
   {
     type = "recipe",
+    name = "fk-reactor-interface",
+    enabled = false,
+    energy_required = 4,
+    ingredients = {
+      {type = "item", name = "constant-combinator", amount = 1},
+      {type = "item", name = "fk-reactor-control-unit", amount = 1},
+      {type = "item", name = "advanced-circuit", amount = 4}
+    },
+    results = {
+      {type = "item", name = "fk-reactor-interface", amount = 1}
+    }
+  },
+  {
+    type = "recipe",
     name = "fk-swr-reactor",
     enabled = false,
     energy_required = 10,

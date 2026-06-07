@@ -49,6 +49,7 @@ data:extend({
     },
     effects = {
       {type = "unlock-recipe", recipe = "fk-reactor-control-unit"},
+      {type = "unlock-recipe", recipe = "fk-reactor-interface"},
       {type = "unlock-recipe", recipe = "fk-dwr-fuel-assembly"},
       {type = "unlock-recipe", recipe = "fk-swr-fuel-assembly"},
       {type = "unlock-recipe", recipe = "fk-swr-reactor"},

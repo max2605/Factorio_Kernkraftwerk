@@ -11,6 +11,7 @@ Initialer Factorio-2.0-Mod fuer Wasserreaktoren und Strahlung.
 - SWR-Hilfssysteme: radioaktiver Nassdampf, Feuchteabscheider, kontaminiertes Kondensat und Suppressionspool
 - Waste-Back-End: Abklingbecken, CASTOR-Beladung, Trockenlager, Wiederaufarbeitung, HLW/ILW und MOX
 - Reaktorzustaende: ausgeschaltet, Start-up, kritisch/stabil, SCRAM, Nachzerfallswaerme und beschaedigt
+- Reaktor-Circuit-Interface (`fk-reactor-interface`) gibt Statussignale des naechsten Reaktors aus
 - Strahlungsarten: Alpha, Beta, Gamma und Neutronen
 - Mauern reduzieren Strahlung entlang der Linie zwischen Reaktor und Spieler
 - Bleischutzmodule reduzieren Gamma-Schaden, kosten aber Laufgeschwindigkeit
@@ -35,6 +36,7 @@ Initialer Factorio-2.0-Mod fuer Wasserreaktoren und Strahlung.
 - `/fk-reactor-scram` setzt SCRAM fuer den ausgewaehlten Reaktor.
 - `/fk-reactor-start` hebt SCRAM fuer den ausgewaehlten Reaktor auf.
 - `/fk-reactor-power 0..100` setzt das Leistungsziel des ausgewaehlten Reaktors.
+- `/fk-interface-status` zeigt die Kopplung des ausgewaehlten Reaktor-Circuit-Interface.
 - `/kk-test` gibt Testitems, setzt Cheatmode, erforscht Technologien und schaltet Partikeldebug ein.
 - `/kk-test arena` baut ein kleines Testfeld mit befeuertem DWR, Hilfssystemen, Waste-Quelle, Steinmauer, Bleiwand und bleiverstaerkter Betonwand.
 - `/kk-test clear` loescht simulierte Partikel und Debug-Renderings.
@@ -63,8 +65,25 @@ Initialer Factorio-2.0-Mod fuer Wasserreaktoren und Strahlung.
 
 - DWR-Reaktoren erwarten im Umkreis Dampferzeuger und Druckhalter; ECCS-Pumpen reduzieren Schaden bei Stoerfaellen.
 - SWR-Reaktoren erwarten im Umkreis Feuchteabscheider und Suppressionspool; ECCS-Pumpen wirken auch dort als Notkuehlung.
-- Fehlende Pflichtsysteme verhindern stabilen Betrieb und bauen Reaktorschaden sowie Nachzerfallswaerme auf.
+- Pflichtsysteme zaehlen nur als gekoppelt, wenn sie passende Rezepte fahren oder passende Fluide enthalten.
+- Fehlende oder nicht gekoppelte Pflichtsysteme verhindern stabilen Betrieb und bauen Reaktorschaden sowie Nachzerfallswaerme auf.
 - Abklingbecken, Cask-Ladestation, Trockenlager und Hot Cell sind eigenstaendige Strahlungsquellen.
+
+## Circuit-Signale
+
+Ein `fk-reactor-interface` koppelt sich an den naechsten SWR/DWR im Umkreis von 18 Tiles und schreibt Statussignale:
+
+- `T`: Kerntemperatur in Grad C
+- `P`: Druck in bar
+- `W`: Wasserstand in Prozent
+- `L`: Leistung in Prozent
+- `H`: Nachzerfallswaerme
+- `C`: Containment-Integritaet in Prozent
+- `D`: Reaktorschaden
+- `B`: Abbrand/Laufzeit in Sekunden
+- `R`: Gesamt-Strahlungsinventar
+- `S`: Zustandscode, 0 offline, 1 Start-up, 2 kritisch, 3 SCRAM, 4 Nachwaerme, 5 beschaedigt
+- `A`, `E`, `G`, `N`: Alpha-, Beta-, Gamma- und Neutroneninventar
 
 ## Materialtreffer
 

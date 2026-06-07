@@ -87,6 +87,13 @@ data:extend({
     "f[nuclear-energy]-b[fk-dwr-reactor]",
     "__base__/graphics/icons/nuclear-reactor.png"
   ),
+  make_placeable_item(
+    "fk-reactor-interface",
+    "circuit-network",
+    "b[combinators]-d[fk-reactor-interface]",
+    "__base__/graphics/icons/constant-combinator.png",
+    20
+  ),
   {
     type = "item",
     name = "fk-reactor-control-unit",

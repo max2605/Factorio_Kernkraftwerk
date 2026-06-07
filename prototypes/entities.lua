@@ -53,6 +53,20 @@ local function make_nuclear_machine(name, localised_name, order, icon, health, s
   return machine
 end
 
+local function make_reactor_interface()
+  local interface = table.deepcopy(data.raw["constant-combinator"]["constant-combinator"])
+  interface.name = "fk-reactor-interface"
+  interface.localised_name = {"entity-name.fk-reactor-interface"}
+  interface.icon = "__base__/graphics/icons/constant-combinator.png"
+  interface.minable = {
+    mining_time = 0.2,
+    result = "fk-reactor-interface"
+  }
+  interface.max_health = 180
+  interface.order = "b[combinators]-d[fk-reactor-interface]"
+  return interface
+end
+
 data:extend({
   make_reactor(
     "fk-swr-reactor",
@@ -70,6 +84,7 @@ data:extend({
     "f[nuclear-energy]-b[fk-dwr-reactor]",
     "__base__/graphics/icons/nuclear-reactor.png"
   ),
+  make_reactor_interface(),
   make_wall(
     "fk-lead-wall",
     {"entity-name.fk-lead-wall"},

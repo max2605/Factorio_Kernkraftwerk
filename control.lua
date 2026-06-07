@@ -75,6 +75,61 @@ local radiation_source_profiles = {
 local support_radius = 12
 local severe_damage_threshold = 100
 
+local support_checks = {
+  ["fk-steam-generator"] = {
+    recipes = {["fk-dwr-steam-generation"] = true},
+    fluids = {["fk-primary-water"] = true, ["fk-secondary-water"] = true, ["fk-clean-steam"] = true}
+  },
+  ["fk-pressurizer"] = {
+    recipes = {["fk-dwr-primary-loop"] = true, ["fk-eccs-injection"] = true},
+    fluids = {["fk-borated-water"] = true, ["fk-primary-water"] = true}
+  },
+  ["fk-moisture-separator"] = {
+    recipes = {["fk-swr-steam-drying"] = true},
+    fluids = {
+      ["fk-wet-radioactive-steam"] = true,
+      ["fk-clean-steam"] = true,
+      ["fk-contaminated-condensate"] = true
+    }
+  },
+  ["fk-suppression-pool"] = {
+    recipes = {["fk-condensate-cleanup"] = true, ["fk-swr-core-steam"] = true},
+    fluids = {["water"] = true, ["fk-feedwater"] = true, ["fk-contaminated-condensate"] = true}
+  },
+  ["fk-eccs-pump"] = {
+    recipes = {["fk-eccs-injection"] = true},
+    fluids = {["fk-borated-water"] = true, ["fk-primary-water"] = true}
+  }
+}
+
+local interface_radius = 18
+
+local circuit_signals = {
+  {signal = "signal-T", field = "core_temperature", scale = 1},
+  {signal = "signal-P", field = "pressure", scale = 1},
+  {signal = "signal-W", field = "water_level", scale = 1},
+  {signal = "signal-L", field = "power_fraction", scale = 100},
+  {signal = "signal-H", field = "decay_heat", scale = 1},
+  {signal = "signal-C", field = "containment_integrity", scale = 1},
+  {signal = "signal-D", field = "damage", scale = 1},
+  {signal = "signal-B", field = "burnup_ticks", scale = 1 / 60},
+  {signal = "signal-R", field = "total_radiation", scale = 1},
+  {signal = "signal-S", field = "mode_code", scale = 1},
+  {signal = "signal-A", field = "alpha_inventory", scale = 1},
+  {signal = "signal-E", field = "beta_inventory", scale = 1},
+  {signal = "signal-G", field = "gamma_inventory", scale = 1},
+  {signal = "signal-N", field = "neutron_inventory", scale = 1}
+}
+
+local mode_codes = {
+  offline = 0,
+  startup = 1,
+  critical = 2,
+  scram = 3,
+  decay_heat = 4,
+  damaged = 5
+}
+
 local radiation_kinds = {
   alpha = {
     label = "A",
@@ -265,6 +320,7 @@ local function ensure_storage()
   storage.fk = storage.fk or {}
   storage.fk.reactors = storage.fk.reactors or {}
   storage.fk.sources = storage.fk.sources or {}
+  storage.fk.interfaces = storage.fk.interfaces or {}
   storage.fk.particles = storage.fk.particles or {}
   storage.fk.pending_particles = storage.fk.pending_particles or {}
   if storage.fk.debug_particles == nil then
@@ -371,6 +427,7 @@ local function make_reactor_state(entity)
     fuel_ready = true,
     bad_fuel = nil,
     support = {},
+    support_present = {},
     missing_support = {},
     burnup_ticks = 0,
     decay_heat = 0,
@@ -402,8 +459,73 @@ local function current_fuel_name(entity)
   return entity.burner.currently_burning.name
 end
 
+local function entity_recipe_name(entity)
+  local ok, recipe = pcall(function()
+    if entity.get_recipe then
+      return entity.get_recipe()
+    end
+
+    return nil
+  end)
+
+  if ok and recipe then
+    return recipe.name
+  end
+
+  return nil
+end
+
+local function entity_has_any_fluid(entity, allowed)
+  local ok, fluidbox = pcall(function()
+    return entity.fluidbox
+  end)
+
+  if not ok or not fluidbox then
+    return false
+  end
+
+  local length_ok, length = pcall(function()
+    return #fluidbox
+  end)
+
+  if not length_ok then
+    return false
+  end
+
+  for i = 1, length do
+    local slot_ok, fluid = pcall(function()
+      return fluidbox[i]
+    end)
+
+    if slot_ok and fluid and fluid.name and allowed[fluid.name] then
+      return true
+    end
+  end
+
+  return false
+end
+
+local function support_is_coupled(entity)
+  local check = support_checks[entity.name]
+  if not check then
+    return true
+  end
+
+  local recipe_name = entity_recipe_name(entity)
+  if recipe_name and check.recipes and check.recipes[recipe_name] then
+    return true
+  end
+
+  if check.fluids and entity_has_any_fluid(entity, check.fluids) then
+    return true
+  end
+
+  return false
+end
+
 local function scan_reactor_support(entity, profile)
   local counts = {}
+  local present = {}
   local support_entities = entity.surface.find_entities_filtered({
     area = {
       {entity.position.x - support_radius, entity.position.y - support_radius},
@@ -420,20 +542,28 @@ local function scan_reactor_support(entity, profile)
 
   for _, support in pairs(support_entities) do
     if support.valid and support.force == entity.force then
-      counts[support.name] = (counts[support.name] or 0) + 1
+      present[support.name] = (present[support.name] or 0) + 1
+      if support_is_coupled(support) then
+        counts[support.name] = (counts[support.name] or 0) + 1
+      end
     end
   end
 
   local missing = {}
   local ready = true
   for name, required in pairs(profile.required_support or {}) do
-    if (counts[name] or 0) < required then
-      table.insert(missing, name)
+    local built = present[name] or 0
+    local coupled = counts[name] or 0
+    if built < required then
+      table.insert(missing, name .. "(fehlt)")
+      ready = false
+    elseif coupled < required then
+      table.insert(missing, name .. "(nicht gekoppelt)")
       ready = false
     end
   end
 
-  return ready, counts, missing
+  return ready, counts, missing, present
 end
 
 local function reactor_fuel_supported(reactor_state, profile)
@@ -485,9 +615,10 @@ local function update_reactor_state(entity, profile, ticks)
   reactor_state.last_seen_tick = game.tick
   reactor_state.current_fuel = current_fuel_name(entity)
 
-  local support_ready, support_counts, missing_support = scan_reactor_support(entity, profile)
+  local support_ready, support_counts, missing_support, support_present = scan_reactor_support(entity, profile)
   reactor_state.support_ready = support_ready
   reactor_state.support = support_counts
+  reactor_state.support_present = support_present
   reactor_state.missing_support = missing_support
 
   local burning = reactor_is_burning(entity)
@@ -1051,6 +1182,116 @@ local function update_radiation_source_state(entity, profile, ticks)
   return source_state
 end
 
+local function reactor_signal_values(reactor_state)
+  local alpha = reactor_state.inventory.alpha or 0
+  local beta = reactor_state.inventory.beta or 0
+  local gamma = reactor_state.inventory.gamma or 0
+  local neutron = reactor_state.inventory.neutron or 0
+
+  return {
+    core_temperature = reactor_state.core_temperature or 25,
+    pressure = reactor_state.pressure or 0,
+    water_level = reactor_state.water_level or 0,
+    power_fraction = reactor_state.power_fraction or 0,
+    decay_heat = reactor_state.decay_heat or 0,
+    containment_integrity = reactor_state.containment_integrity or 100,
+    damage = reactor_state.damage or 0,
+    burnup_ticks = reactor_state.burnup_ticks or 0,
+    total_radiation = alpha + beta + gamma + neutron,
+    mode_code = mode_codes[reactor_state.mode or "offline"] or 0,
+    alpha_inventory = alpha,
+    beta_inventory = beta,
+    gamma_inventory = gamma,
+    neutron_inventory = neutron
+  }
+end
+
+local function write_interface_signals(interface, reactor_state)
+  local behavior_ok, behavior = pcall(function()
+    return interface.get_or_create_control_behavior()
+  end)
+
+  if not behavior_ok or not behavior then
+    return false
+  end
+
+  local values = reactor_state and reactor_signal_values(reactor_state) or {}
+  local parameters = {}
+  for index, definition in ipairs(circuit_signals) do
+    local raw = (values[definition.field] or 0) * definition.scale
+    parameters[index] = {
+      index = index,
+      signal = {type = "virtual", name = definition.signal},
+      count = math.floor(raw + 0.5)
+    }
+  end
+
+  local ok = pcall(function()
+    behavior.parameters = {parameters = parameters}
+    behavior.enabled = true
+  end)
+
+  return ok
+end
+
+local function nearest_reactor_for_interface(interface)
+  local reactors = interface.surface.find_entities_filtered({
+    area = {
+      {interface.position.x - interface_radius, interface.position.y - interface_radius},
+      {interface.position.x + interface_radius, interface.position.y + interface_radius}
+    },
+    name = {"fk-swr-reactor", "fk-dwr-reactor"}
+  })
+
+  local best = nil
+  local best_distance = nil
+  for _, reactor in pairs(reactors) do
+    if reactor.valid and reactor.force == interface.force then
+      local range = distance(interface.position, reactor.position)
+      if not best_distance or range < best_distance then
+        best = reactor
+        best_distance = range
+      end
+    end
+  end
+
+  return best, best_distance
+end
+
+local function update_reactor_interfaces()
+  local seen = {}
+
+  for _, surface in pairs(game.surfaces) do
+    local interfaces = surface.find_entities_filtered({name = "fk-reactor-interface"})
+    for _, interface in pairs(interfaces) do
+      if interface.valid then
+        local reactor, range = nearest_reactor_for_interface(interface)
+        local reactor_state = nil
+        if reactor then
+          reactor_state = storage.fk.reactors[reactor_key(reactor)] or make_reactor_state(reactor)
+        end
+
+        local signal_write_ok = write_interface_signals(interface, reactor_state)
+        storage.fk.interfaces[reactor_key(interface)] = {
+          unit_number = interface.unit_number,
+          last_seen_tick = game.tick,
+          linked_reactor = reactor and reactor.unit_number or nil,
+          linked_name = reactor and reactor.name or nil,
+          linked_distance = range,
+          signal_write_ok = signal_write_ok
+        }
+        seen[reactor_key(interface)] = true
+      end
+    end
+  end
+
+  for key, interface_state in pairs(storage.fk.interfaces) do
+    if not seen[key] and game.tick - (interface_state.last_seen_tick or 0) > 600 then
+      storage.fk.interfaces[key] = nil
+    end
+  end
+end
+
 local function armor_damage_modifier(player, kind)
   local armor_name = equipped_armor_name(player)
 
@@ -1245,6 +1486,8 @@ local function update_reactors(ticks)
       storage.fk.sources[key] = nil
     end
   end
+
+  update_reactor_interfaces()
 end
 
 local function update_lead_speed_penalty()
@@ -1292,9 +1535,38 @@ local function print_selected_reactor_status(player)
   )
 end
 
+local function print_selected_interface_status(player)
+  local selected = player.selected
+  if not selected or selected.name ~= "fk-reactor-interface" then
+    player.print("Kein Reaktor-Circuit-Interface ausgewaehlt.")
+    return
+  end
+
+  local reactor, range = nearest_reactor_for_interface(selected)
+  if not reactor then
+    player.print("Interface: kein Reaktor im Kopplungsradius.")
+    return
+  end
+
+  local reactor_state = storage.fk.reactors[reactor_key(reactor)] or make_reactor_state(reactor)
+  local interface_state = storage.fk.interfaces[reactor_key(selected)] or {}
+  player.print(
+    string.format(
+      "Interface gekoppelt mit %s #%s in %.1f Tiles | Zustand=%s | Leistung=%.0f%% | Signale=%s | Signal T/P/W/L/H/C/D/B/R/S/A/E/G/N",
+      reactor.name,
+      reactor.unit_number,
+      range or 0,
+      reactor_mode_label(reactor_state.mode or "offline"),
+      (reactor_state.power_fraction or 0) * 100,
+      interface_state.signal_write_ok == false and "FEHLER" or "OK"
+    )
+  )
+end
+
 local test_items = {
   {name = "fk-swr-reactor", count = 2},
   {name = "fk-dwr-reactor", count = 2},
+  {name = "fk-reactor-interface", count = 4},
   {name = "uranium-fuel-cell", count = 50},
   {name = "fk-dwr-fuel-assembly", count = 20},
   {name = "fk-swr-fuel-assembly", count = 20},
@@ -1353,6 +1625,14 @@ local function build_test_wall_line(surface, name, x, center_y, force)
   return placed
 end
 
+local function try_set_recipe(entity, recipe)
+  if entity and entity.valid and recipe then
+    pcall(function()
+      entity.set_recipe(recipe)
+    end)
+  end
+end
+
 local function build_test_arena(player)
   local surface = player.surface
   local base_position = {
@@ -1369,15 +1649,17 @@ local function build_test_arena(player)
     end
   end
 
-  local support_names = {
-    "fk-steam-generator",
-    "fk-pressurizer",
-    "fk-eccs-pump",
-    "fk-spent-fuel-pool",
-    "fk-dry-cask-storage"
+  local support_setups = {
+    {name = "fk-steam-generator", recipe = "fk-dwr-steam-generation"},
+    {name = "fk-pressurizer", recipe = "fk-dwr-primary-loop"},
+    {name = "fk-eccs-pump", recipe = "fk-eccs-injection"},
+    {name = "fk-spent-fuel-pool", recipe = "fk-spent-fuel-cooling"},
+    {name = "fk-dry-cask-storage", recipe = "fk-dry-cask-store"},
+    {name = "fk-reactor-interface"}
   }
-  for index, name in ipairs(support_names) do
-    try_create(surface, name, {x = reactor_position.x - 4 + index * 2, y = reactor_position.y + 6}, player.force)
+  for index, setup in ipairs(support_setups) do
+    local support = try_create(surface, setup.name, {x = reactor_position.x - 6 + index * 2, y = reactor_position.y + 6}, player.force)
+    try_set_recipe(support, setup.recipe)
   end
 
   local wall_y = math.floor(reactor_position.y)
@@ -1534,6 +1816,14 @@ commands.add_command("fk-radiation-status", "Zeigt Aktivierung und Strahlungsinv
 
   if command.player_index then
     print_selected_reactor_status(game.get_player(command.player_index))
+  end
+end)
+
+commands.add_command("fk-interface-status", "Zeigt die Kopplung des ausgewaehlten Reaktor-Circuit-Interface.", function(command)
+  ensure_storage()
+
+  if command.player_index then
+    print_selected_interface_status(game.get_player(command.player_index))
   end
 end)
 
