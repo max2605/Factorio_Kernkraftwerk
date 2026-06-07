@@ -33,7 +33,16 @@ Initialer Factorio-2.0-Mod fuer Wasserreaktoren und Strahlung.
 - Steinmauern bremsen Alpha/Beta stark, Gamma/Neutronen nur begrenzt.
 - Bleiwaende bremsen Gamma stark, sind gegen Neutronen aber nicht optimal.
 - Bleiverstaerkte Betonwaende kombinieren Masse und Beton/Borcarbid und bremsen Gamma sowie Neutronen besser.
-- Partikelschaden basiert auf Ladung, Naehe und Geschwindigkeit. Langsame Partikel verursachen weniger Schaden.
+- Partikelschaden basiert auf deponierter Energie, Naehe und Restgeschwindigkeit.
+- Wandmaterialien koennen Partikelenergie verlieren lassen, Partikel absorbieren oder die Flugbahn streuen.
+
+## Transportmodell
+
+- Partikel fuehren `energy`; die Debug-Helligkeit und Groesse folgen dieser Energie.
+- Luft/Flugzeit reduziert Energie langsam je nach Strahlungsart.
+- Waende besitzen Materialprofile mit Energieverlust, Absorption, Streuung und Geschwindigkeitsverlust.
+- Treffer am Spieler deponieren einen Teil der Partikelenergie und senken die Restenergie des Partikels.
+- Alpha wird an Waenden fast immer absorbiert, Gamma wird vor allem durch Blei absorbiert, Neutronen werden durch Beton/Borcarbid staerker moderiert.
 
 ## Entwicklungsumgebung
 

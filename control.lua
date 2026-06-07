@@ -34,6 +34,7 @@ local radiation_kinds = {
     radius = 0.18,
     hit_radius = 0.75,
     damage = 0.85,
+    deposit_fraction = 0.35,
     flight_decay = 0.982,
     speed_decay = 0.996
   },
@@ -49,6 +50,7 @@ local radiation_kinds = {
     radius = 0.14,
     hit_radius = 0.70,
     damage = 0.65,
+    deposit_fraction = 0.18,
     flight_decay = 0.988,
     speed_decay = 0.998
   },
@@ -64,6 +66,7 @@ local radiation_kinds = {
     radius = 0.12,
     hit_radius = 0.85,
     damage = 0.70,
+    deposit_fraction = 0.08,
     flight_decay = 0.993,
     speed_decay = 0.9996
   },
@@ -79,6 +82,7 @@ local radiation_kinds = {
     radius = 0.16,
     hit_radius = 0.80,
     damage = 0.50,
+    deposit_fraction = 0.14,
     flight_decay = 0.990,
     speed_decay = 0.999
   }
@@ -91,30 +95,30 @@ local max_particles = 900
 
 local wall_shielding = {
   ["stone-wall"] = {
-    alpha = {charge_loss = 0.80, speed_loss = 0.82},
-    beta = {charge_loss = 0.62, speed_loss = 0.68},
-    gamma = {charge_loss = 0.18, speed_loss = 0.16},
-    neutron = {charge_loss = 0.12, speed_loss = 0.20}
+    alpha = {energy_loss = 0.98, absorb = 0.85, scatter = 0.10, speed_loss = 0.88},
+    beta = {energy_loss = 0.72, absorb = 0.35, scatter = 0.22, speed_loss = 0.55},
+    gamma = {energy_loss = 0.18, absorb = 0.08, scatter = 0.12, speed_loss = 0.04},
+    neutron = {energy_loss = 0.24, absorb = 0.05, scatter = 0.34, speed_loss = 0.26}
   },
   ["fk-lead-wall"] = {
-    alpha = {charge_loss = 0.75, speed_loss = 0.78},
-    beta = {charge_loss = 0.45, speed_loss = 0.50},
-    gamma = {charge_loss = 0.58, speed_loss = 0.62},
-    neutron = {charge_loss = 0.05, speed_loss = 0.08}
+    alpha = {energy_loss = 0.98, absorb = 0.85, scatter = 0.08, speed_loss = 0.84},
+    beta = {energy_loss = 0.55, absorb = 0.22, scatter = 0.18, speed_loss = 0.36},
+    gamma = {energy_loss = 0.62, absorb = 0.42, scatter = 0.18, speed_loss = 0.06},
+    neutron = {energy_loss = 0.08, absorb = 0.02, scatter = 0.10, speed_loss = 0.05}
   },
   ["fk-lead-reinforced-concrete-wall"] = {
-    alpha = {charge_loss = 0.88, speed_loss = 0.88},
-    beta = {charge_loss = 0.72, speed_loss = 0.76},
-    gamma = {charge_loss = 0.50, speed_loss = 0.52},
-    neutron = {charge_loss = 0.34, speed_loss = 0.42}
+    alpha = {energy_loss = 0.99, absorb = 0.92, scatter = 0.08, speed_loss = 0.90},
+    beta = {energy_loss = 0.80, absorb = 0.45, scatter = 0.24, speed_loss = 0.60},
+    gamma = {energy_loss = 0.56, absorb = 0.34, scatter = 0.20, speed_loss = 0.08},
+    neutron = {energy_loss = 0.48, absorb = 0.18, scatter = 0.48, speed_loss = 0.38}
   }
 }
 
 local default_wall_shielding = {
-  alpha = {charge_loss = 0.65, speed_loss = 0.70},
-  beta = {charge_loss = 0.45, speed_loss = 0.50},
-  gamma = {charge_loss = 0.16, speed_loss = 0.14},
-  neutron = {charge_loss = 0.10, speed_loss = 0.14}
+  alpha = {energy_loss = 0.95, absorb = 0.75, scatter = 0.10, speed_loss = 0.80},
+  beta = {energy_loss = 0.58, absorb = 0.25, scatter = 0.20, speed_loss = 0.45},
+  gamma = {energy_loss = 0.16, absorb = 0.06, scatter = 0.10, speed_loss = 0.04},
+  neutron = {energy_loss = 0.18, absorb = 0.04, scatter = 0.25, speed_loss = 0.18}
 }
 
 local beta_safe_armors = {
@@ -139,6 +143,30 @@ local function distance(a, b)
   local dx = a.x - b.x
   local dy = a.y - b.y
   return math.sqrt(dx * dx + dy * dy)
+end
+
+local function atan2(y, x)
+  if x > 0 then
+    return math.atan(y / x)
+  end
+
+  if x < 0 and y >= 0 then
+    return math.atan(y / x) + math.pi
+  end
+
+  if x < 0 and y < 0 then
+    return math.atan(y / x) - math.pi
+  end
+
+  if x == 0 and y > 0 then
+    return math.pi / 2
+  end
+
+  if x == 0 and y < 0 then
+    return -math.pi / 2
+  end
+
+  return 0
 end
 
 local function equipped_armor_name(player)
@@ -279,15 +307,88 @@ local function wall_between(surface, from, to)
   return nil
 end
 
+local function deterministic_unit(value)
+  local mixed = math.sin(value) * 10000
+  return mixed - math.floor(mixed)
+end
+
+local function scatter_particle(particle, shield, wall)
+  if not shield.scatter or shield.scatter <= 0 then
+    return
+  end
+
+  local speed = math.sqrt(particle.vx * particle.vx + particle.vy * particle.vy)
+  if speed <= 0 then
+    return
+  end
+
+  local seed = particle.age + particle.x * 17 + particle.y * 29 + (wall.unit_number or 1) * 43
+  local roll = deterministic_unit(seed)
+  if roll > shield.scatter then
+    return
+  end
+
+  local current_angle = atan2(particle.vy, particle.vx)
+  local scatter_width = math.pi * (0.25 + shield.scatter * 0.85)
+  local delta = (deterministic_unit(seed + 11) - 0.5) * scatter_width
+  local new_angle = current_angle + delta
+
+  particle.vx = math.cos(new_angle) * speed
+  particle.vy = math.sin(new_angle) * speed
+  particle.scattered = true
+end
+
+local function draw_material_hit(particle, wall)
+  if not storage.fk.debug_particles then
+    return
+  end
+
+  local profile = radiation_kinds[particle.kind]
+  if not profile then
+    return
+  end
+
+  local color = {
+    r = profile.color.r,
+    g = profile.color.g,
+    b = profile.color.b,
+    a = 0.45
+  }
+
+  rendering.draw_circle({
+    surface = wall.surface,
+    target = {position = wall.position},
+    color = color,
+    radius = 0.42,
+    width = 2,
+    filled = false,
+    time_to_live = particle_interval + 8
+  })
+end
+
 local function apply_wall_shielding(particle, wall)
   local material = wall_shielding[wall.name] or default_wall_shielding
   local shield = material[particle.kind] or default_wall_shielding[particle.kind]
+  local seed = particle.age + particle.x * 31 + particle.y * 37 + (wall.unit_number or 1) * 19
+  local absorbed = deterministic_unit(seed) < (shield.absorb or 0)
 
-  particle.charge = particle.charge * (1 - shield.charge_loss)
+  if absorbed then
+    particle.energy = 0
+  else
+    particle.energy = particle.energy * (1 - shield.energy_loss)
+  end
+
   particle.vx = particle.vx * (1 - shield.speed_loss)
   particle.vy = particle.vy * (1 - shield.speed_loss)
   particle.last_wall = wall.name
   particle.blocked = true
+  particle.absorbed = absorbed
+
+  if not absorbed then
+    scatter_particle(particle, shield, wall)
+  end
+
+  draw_material_hit(particle, wall)
 end
 
 local function particle_speed(particle)
@@ -296,11 +397,10 @@ end
 
 local function deterministic_angle(entity, kind_index, seed)
   local value = entity.unit_number * 97 + game.tick * 13 + kind_index * 53 + seed * 31
-  local mixed = math.sin(value) * 10000
-  return (mixed - math.floor(mixed)) * math.pi * 2
+  return deterministic_unit(value) * math.pi * 2
 end
 
-local function add_particle(surface, entity, kind, kind_index, charge, seed)
+local function add_particle(surface, entity, kind, kind_index, energy, seed)
   if #storage.fk.particles >= max_particles then
     table.remove(storage.fk.particles, 1)
   end
@@ -317,7 +417,7 @@ local function add_particle(surface, entity, kind, kind_index, charge, seed)
     vx = math.cos(angle) * speed,
     vy = math.sin(angle) * speed,
     initial_speed = speed,
-    charge = charge,
+    energy = energy,
     age = 0,
     max_age = profile.max_age,
     blocked = false
@@ -376,7 +476,7 @@ local function draw_particle(particle, kind_profile, surface)
     return
   end
 
-  local alpha = math.max(0.18, math.min(0.95, particle.charge))
+  local alpha = math.max(0.18, math.min(0.95, particle.energy))
   local color = {
     r = kind_profile.color.r,
     g = kind_profile.color.g,
@@ -388,7 +488,7 @@ local function draw_particle(particle, kind_profile, surface)
     surface = surface,
     target = {position = {particle.x, particle.y}},
     color = color,
-    radius = kind_profile.radius + particle.charge * 0.06,
+    radius = kind_profile.radius + particle.energy * 0.08,
     filled = true,
     time_to_live = particle_interval + 2
   })
@@ -413,11 +513,14 @@ local function update_particles(ticks)
     local profile = radiation_kinds[particle.kind]
 
     if surface and profile then
+      particle.energy = particle.energy or particle.charge or 0
+      particle.charge = nil
+
       local previous_position = {x = particle.x, y = particle.y}
       particle.x = particle.x + particle.vx * ticks
       particle.y = particle.y + particle.vy * ticks
       particle.age = particle.age + ticks
-      particle.charge = particle.charge * math.pow(profile.flight_decay, ticks)
+      particle.energy = particle.energy * math.pow(profile.flight_decay, ticks)
       particle.vx = particle.vx * math.pow(profile.speed_decay, ticks)
       particle.vy = particle.vy * math.pow(profile.speed_decay, ticks)
 
@@ -433,17 +536,19 @@ local function update_particles(ticks)
           if range <= profile.hit_radius then
             local proximity = 1 - (range / profile.hit_radius)
             local speed_factor = math.min(1.25, particle_speed(particle) / (particle.initial_speed or profile.speed))
+            local deposited_energy = particle.energy * (0.65 + proximity * 0.35)
             local amount = profile.damage
-              * particle.charge
+              * deposited_energy
               * speed_factor
               * proximity
               * armor_damage_modifier(player, particle.kind)
             damage_player(player, amount, profile.damage_type)
+            particle.energy = particle.energy * (1 - math.min(0.5, (profile.deposit_fraction or 0.1) * proximity))
           end
         end
       end
 
-      if particle.age < particle.max_age and particle.charge > 0.025 and particle_speed(particle) > 0.003 then
+      if particle.age < particle.max_age and particle.energy > 0.025 and particle_speed(particle) > 0.003 then
         draw_particle(particle, profile, surface)
         table.insert(next_particles, particle)
       end
