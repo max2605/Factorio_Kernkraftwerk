@@ -34,6 +34,25 @@ local function make_wall(name, localised_name, max_health, mining_time, result, 
   return wall
 end
 
+local function make_nuclear_machine(name, localised_name, order, icon, health, speed, energy_usage)
+  local machine = table.deepcopy(data.raw["assembling-machine"]["chemical-plant"])
+  machine.name = name
+  machine.localised_name = localised_name
+  machine.icon = icon
+  machine.minable = {
+    mining_time = 0.6,
+    result = name
+  }
+  machine.max_health = health
+  machine.crafting_categories = {"fk-nuclear-operation"}
+  machine.crafting_speed = speed
+  machine.energy_usage = energy_usage
+  machine.module_slots = 0
+  machine.allowed_effects = {}
+  machine.order = order
+  return machine
+end
+
 data:extend({
   make_reactor(
     "fk-swr-reactor",
@@ -79,5 +98,86 @@ data:extend({
       {type = "fk-gamma-radiation", decrease = 22, percent = 75},
       {type = "fk-neutron-radiation", decrease = 8, percent = 35}
     }
+  ),
+  make_nuclear_machine(
+    "fk-steam-generator",
+    {"entity-name.fk-steam-generator"},
+    "e[fk-nuclear]-a[fk-steam-generator]",
+    "__base__/graphics/icons/boiler.png",
+    450,
+    1.0,
+    "1.5MW"
+  ),
+  make_nuclear_machine(
+    "fk-pressurizer",
+    {"entity-name.fk-pressurizer"},
+    "e[fk-nuclear]-b[fk-pressurizer]",
+    "__base__/graphics/icons/storage-tank.png",
+    500,
+    0.75,
+    "900kW"
+  ),
+  make_nuclear_machine(
+    "fk-moisture-separator",
+    {"entity-name.fk-moisture-separator"},
+    "e[fk-nuclear]-c[fk-moisture-separator]",
+    "__base__/graphics/icons/chemical-plant.png",
+    400,
+    1.2,
+    "1.1MW"
+  ),
+  make_nuclear_machine(
+    "fk-suppression-pool",
+    {"entity-name.fk-suppression-pool"},
+    "e[fk-nuclear]-d[fk-suppression-pool]",
+    "__base__/graphics/icons/storage-tank.png",
+    650,
+    0.65,
+    "700kW"
+  ),
+  make_nuclear_machine(
+    "fk-eccs-pump",
+    {"entity-name.fk-eccs-pump"},
+    "e[fk-nuclear]-e[fk-eccs-pump]",
+    "__base__/graphics/icons/pump.png",
+    350,
+    1.4,
+    "1.2MW"
+  ),
+  make_nuclear_machine(
+    "fk-spent-fuel-pool",
+    {"entity-name.fk-spent-fuel-pool"},
+    "e[fk-nuclear]-f[fk-spent-fuel-pool]",
+    "__base__/graphics/icons/fluid/water.png",
+    650,
+    0.5,
+    "1MW"
+  ),
+  make_nuclear_machine(
+    "fk-cask-loading-station",
+    {"entity-name.fk-cask-loading-station"},
+    "e[fk-nuclear]-g[fk-cask-loading-station]",
+    "__base__/graphics/icons/train-stop.png",
+    550,
+    0.75,
+    "800kW"
+  ),
+  make_nuclear_machine(
+    "fk-dry-cask-storage",
+    {"entity-name.fk-dry-cask-storage"},
+    "e[fk-nuclear]-h[fk-dry-cask-storage]",
+    "__base__/graphics/icons/steel-chest.png",
+    900,
+    0.25,
+    "250kW"
+  ),
+  make_nuclear_machine(
+    "fk-hot-cell",
+    {"entity-name.fk-hot-cell"},
+    "e[fk-nuclear]-i[fk-hot-cell]",
+    "__base__/graphics/icons/chemical-plant.png",
+    700,
+    0.8,
+    "2MW"
   )
 })

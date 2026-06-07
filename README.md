@@ -6,6 +6,11 @@ Initialer Factorio-2.0-Mod fuer Wasserreaktoren und Strahlung.
 
 - Siedewasserreaktor (`fk-swr-reactor`) und Druckwasserreaktor (`fk-dwr-reactor`)
 - Nuklearchemie-Fluide: Speisewasser, destilliertes Wasser, boriertes Wasser und schweres Wasser
+- Brennstoffkreislauf: Uranerz -> Yellowcake -> UF6 -> UO2 -> Pellets -> Brennstaebe -> SWR-/DWR-Brennelemente
+- DWR-Hilfssysteme: Dampferzeuger, Druckhalter, boriertes Primaerwasser und sauberer Sekundaerdampf
+- SWR-Hilfssysteme: radioaktiver Nassdampf, Feuchteabscheider, kontaminiertes Kondensat und Suppressionspool
+- Waste-Back-End: Abklingbecken, CASTOR-Beladung, Trockenlager, Wiederaufarbeitung, HLW/ILW und MOX
+- Reaktorzustaende: ausgeschaltet, Start-up, kritisch/stabil, SCRAM, Nachzerfallswaerme und beschaedigt
 - Strahlungsarten: Alpha, Beta, Gamma und Neutronen
 - Mauern reduzieren Strahlung entlang der Linie zwischen Reaktor und Spieler
 - Bleischutzmodule reduzieren Gamma-Schaden, kosten aber Laufgeschwindigkeit
@@ -27,8 +32,11 @@ Initialer Factorio-2.0-Mod fuer Wasserreaktoren und Strahlung.
 - `/fk-radiation-debug` schaltet sichtbare A/B/G/N-Partikel um.
 - `/fk-radiation-status` zeigt Aktivierung, Laufzeit und Strahlungsinventar des ausgewaehlten Reaktors.
 - `/fk-radiation-clear` entfernt simulierte Partikel.
+- `/fk-reactor-scram` setzt SCRAM fuer den ausgewaehlten Reaktor.
+- `/fk-reactor-start` hebt SCRAM fuer den ausgewaehlten Reaktor auf.
+- `/fk-reactor-power 0..100` setzt das Leistungsziel des ausgewaehlten Reaktors.
 - `/kk-test` gibt Testitems, setzt Cheatmode, erforscht Technologien und schaltet Partikeldebug ein.
-- `/kk-test arena` baut ein kleines Testfeld mit befeuertem DWR, Steinmauer, Bleiwand und bleiverstaerkter Betonwand.
+- `/kk-test arena` baut ein kleines Testfeld mit befeuertem DWR, Hilfssystemen, Waste-Quelle, Steinmauer, Bleiwand und bleiverstaerkter Betonwand.
 - `/kk-test clear` loescht simulierte Partikel und Debug-Renderings.
 - `/fk-test` ist ein Alias fuer `/kk-test`.
 
@@ -50,6 +58,13 @@ Initialer Factorio-2.0-Mod fuer Wasserreaktoren und Strahlung.
 - Waende besitzen Materialprofile mit Energieverlust, Absorption, Streuung und Geschwindigkeitsverlust.
 - Treffer am Spieler deponieren einen Teil der Partikelenergie und senken die Restenergie des Partikels.
 - Alpha wird an Waenden fast immer absorbiert, Gamma wird vor allem durch Blei absorbiert, Neutronen werden durch Beton/Borcarbid staerker moderiert.
+
+## Reaktorlogik
+
+- DWR-Reaktoren erwarten im Umkreis Dampferzeuger und Druckhalter; ECCS-Pumpen reduzieren Schaden bei Stoerfaellen.
+- SWR-Reaktoren erwarten im Umkreis Feuchteabscheider und Suppressionspool; ECCS-Pumpen wirken auch dort als Notkuehlung.
+- Fehlende Pflichtsysteme verhindern stabilen Betrieb und bauen Reaktorschaden sowie Nachzerfallswaerme auf.
+- Abklingbecken, Cask-Ladestation, Trockenlager und Hot Cell sind eigenstaendige Strahlungsquellen.
 
 ## Materialtreffer
 

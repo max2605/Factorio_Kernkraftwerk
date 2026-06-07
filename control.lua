@@ -1,7 +1,19 @@
 local reactor_profiles = {
   ["fk-swr-reactor"] = {
+    kind = "swr",
     radius = 30,
     activation_rate = 1.00,
+    startup_ticks = 90 * 60,
+    nominal_pressure = 70,
+    accepted_fuels = {
+      ["fk-swr-fuel-assembly"] = true,
+      ["fk-mox-fuel-assembly"] = true,
+      ["uranium-fuel-cell"] = true
+    },
+    required_support = {
+      ["fk-moisture-separator"] = 1,
+      ["fk-suppression-pool"] = 1
+    },
     emissions = {
       alpha = 0.9,
       beta = 1.0,
@@ -10,8 +22,20 @@ local reactor_profiles = {
     }
   },
   ["fk-dwr-reactor"] = {
+    kind = "dwr",
     radius = 36,
     activation_rate = 1.25,
+    startup_ticks = 120 * 60,
+    nominal_pressure = 157,
+    accepted_fuels = {
+      ["fk-dwr-fuel-assembly"] = true,
+      ["fk-mox-fuel-assembly"] = true,
+      ["uranium-fuel-cell"] = true
+    },
+    required_support = {
+      ["fk-steam-generator"] = 1,
+      ["fk-pressurizer"] = 1
+    },
     emissions = {
       alpha = 0.55,
       beta = 0.8,
@@ -20,6 +44,36 @@ local reactor_profiles = {
     }
   }
 }
+
+local radiation_source_profiles = {
+  ["fk-spent-fuel-pool"] = {
+    radius = 20,
+    activation_rate = 0.70,
+    source_level = 0.42,
+    emissions = {alpha = 0.18, beta = 0.45, gamma = 1.15, neutron = 0.38}
+  },
+  ["fk-cask-loading-station"] = {
+    radius = 16,
+    activation_rate = 0.45,
+    source_level = 0.30,
+    emissions = {alpha = 0.05, beta = 0.18, gamma = 0.75, neutron = 0.18}
+  },
+  ["fk-dry-cask-storage"] = {
+    radius = 14,
+    activation_rate = 0.25,
+    source_level = 0.18,
+    emissions = {alpha = 0.02, beta = 0.08, gamma = 0.42, neutron = 0.10}
+  },
+  ["fk-hot-cell"] = {
+    radius = 24,
+    activation_rate = 0.90,
+    source_level = 0.55,
+    emissions = {alpha = 0.28, beta = 0.70, gamma = 1.30, neutron = 0.24}
+  }
+}
+
+local support_radius = 12
+local severe_damage_threshold = 100
 
 local radiation_kinds = {
   alpha = {
@@ -210,6 +264,7 @@ local beta_safe_armors = {
 local function ensure_storage()
   storage.fk = storage.fk or {}
   storage.fk.reactors = storage.fk.reactors or {}
+  storage.fk.sources = storage.fk.sources or {}
   storage.fk.particles = storage.fk.particles or {}
   storage.fk.pending_particles = storage.fk.pending_particles or {}
   if storage.fk.debug_particles == nil then
@@ -308,6 +363,23 @@ local function make_reactor_state(entity)
     unit_number = entity.unit_number,
     name = entity.name,
     activated = false,
+    mode = "offline",
+    manual_scram = false,
+    power_target = 1,
+    power_fraction = 0,
+    support_ready = false,
+    fuel_ready = true,
+    bad_fuel = nil,
+    support = {},
+    missing_support = {},
+    burnup_ticks = 0,
+    decay_heat = 0,
+    core_temperature = 25,
+    pressure = 0,
+    water_level = 0,
+    containment_integrity = 100,
+    damage = 0,
+    current_fuel = nil,
     runtime_ticks = 0,
     last_seen_tick = game.tick,
     inventory = inventory
@@ -322,32 +394,179 @@ local function reactor_is_burning(entity)
   return entity.burner.currently_burning ~= nil or entity.burner.remaining_burning_fuel > 0
 end
 
+local function current_fuel_name(entity)
+  if not entity.valid or not entity.burner or not entity.burner.currently_burning then
+    return nil
+  end
+
+  return entity.burner.currently_burning.name
+end
+
+local function scan_reactor_support(entity, profile)
+  local counts = {}
+  local support_entities = entity.surface.find_entities_filtered({
+    area = {
+      {entity.position.x - support_radius, entity.position.y - support_radius},
+      {entity.position.x + support_radius, entity.position.y + support_radius}
+    },
+    name = {
+      "fk-steam-generator",
+      "fk-pressurizer",
+      "fk-moisture-separator",
+      "fk-suppression-pool",
+      "fk-eccs-pump"
+    }
+  })
+
+  for _, support in pairs(support_entities) do
+    if support.valid and support.force == entity.force then
+      counts[support.name] = (counts[support.name] or 0) + 1
+    end
+  end
+
+  local missing = {}
+  local ready = true
+  for name, required in pairs(profile.required_support or {}) do
+    if (counts[name] or 0) < required then
+      table.insert(missing, name)
+      ready = false
+    end
+  end
+
+  return ready, counts, missing
+end
+
+local function reactor_fuel_supported(reactor_state, profile)
+  local fuel = reactor_state.current_fuel
+  if not fuel then
+    reactor_state.fuel_ready = true
+    reactor_state.bad_fuel = nil
+    return true
+  end
+
+  local accepted = profile.accepted_fuels or {}
+  local ready = accepted[fuel] == true
+  reactor_state.fuel_ready = ready
+  reactor_state.bad_fuel = ready and nil or fuel
+  return ready
+end
+
+local function set_entity_active(entity, active)
+  pcall(function()
+    entity.active = active
+  end)
+end
+
+local function reactor_mode_label(mode)
+  local labels = {
+    offline = "ausgeschaltet",
+    startup = "Start-up",
+    critical = "kritisch/stabil",
+    scram = "SCRAM",
+    decay_heat = "Nachzerfallswaerme",
+    damaged = "beschaedigt"
+  }
+
+  return labels[mode] or mode
+end
+
+local function join_names(names)
+  if not names or #names == 0 then
+    return "-"
+  end
+
+  return table.concat(names, ",")
+end
+
 local function update_reactor_state(entity, profile, ticks)
   local key = reactor_key(entity)
   local reactor_state = storage.fk.reactors[key] or make_reactor_state(entity)
   reactor_state.name = entity.name
   reactor_state.last_seen_tick = game.tick
+  reactor_state.current_fuel = current_fuel_name(entity)
 
-  if reactor_is_burning(entity) then
+  local support_ready, support_counts, missing_support = scan_reactor_support(entity, profile)
+  reactor_state.support_ready = support_ready
+  reactor_state.support = support_counts
+  reactor_state.missing_support = missing_support
+
+  local burning = reactor_is_burning(entity)
+  local fuel_ready = reactor_fuel_supported(reactor_state, profile)
+  local has_eccs = (support_counts["fk-eccs-pump"] or 0) > 0
+  local power_target = math.max(0, math.min(1, reactor_state.power_target or 1))
+  reactor_state.power_target = power_target
+
+  if reactor_state.manual_scram then
+    reactor_state.mode = "scram"
+    reactor_state.power_fraction = math.max(0, (reactor_state.power_fraction or 0) - 0.35)
+    reactor_state.decay_heat = math.max(reactor_state.decay_heat or 0, 18)
+    set_entity_active(entity, false)
+  elseif burning and not fuel_ready then
+    reactor_state.activated = true
+    reactor_state.mode = "damaged"
+    reactor_state.power_fraction = 0
+    reactor_state.damage = math.min(160, (reactor_state.damage or 0) + 0.80 * (ticks / 60))
+    reactor_state.decay_heat = math.min(100, (reactor_state.decay_heat or 0) + 0.25 * (ticks / 60))
+    set_entity_active(entity, false)
+  elseif burning and not support_ready then
+    reactor_state.activated = true
+    reactor_state.mode = (reactor_state.damage or 0) >= severe_damage_threshold and "damaged" or "startup"
+    reactor_state.power_fraction = math.min(0.35, (reactor_state.power_fraction or 0) + 0.05)
+    reactor_state.damage = math.min(160, (reactor_state.damage or 0) + (has_eccs and 0.35 or 1.20) * (ticks / 60))
+    reactor_state.decay_heat = math.min(100, (reactor_state.decay_heat or 0) + 0.65 * (ticks / 60))
+    set_entity_active(entity, false)
+  elseif burning and (reactor_state.damage or 0) >= severe_damage_threshold then
+    reactor_state.mode = "damaged"
+    reactor_state.power_fraction = 0
+    reactor_state.decay_heat = math.min(100, (reactor_state.decay_heat or 0) + 0.30 * (ticks / 60))
+    set_entity_active(entity, false)
+  elseif burning then
     reactor_state.activated = true
     reactor_state.runtime_ticks = reactor_state.runtime_ticks + ticks
+    reactor_state.burnup_ticks = (reactor_state.burnup_ticks or 0) + ticks
+    reactor_state.decay_heat = math.min(100, (reactor_state.decay_heat or 0) + 0.22 * (ticks / 60))
+    reactor_state.damage = math.max(0, (reactor_state.damage or 0) - (has_eccs and 0.10 or 0.04) * (ticks / 60))
+    reactor_state.mode = reactor_state.runtime_ticks < (profile.startup_ticks or 0) and "startup" or "critical"
+    local ramp = math.min(1, reactor_state.runtime_ticks / math.max(1, profile.startup_ticks or 1))
+    reactor_state.power_fraction = ramp * power_target
+    set_entity_active(entity, true)
 
     for _, kind in ipairs(radiation_order) do
       local kind_profile = radiation_kinds[kind]
-      local gain = kind_profile.buildup_per_second * (ticks / 60) * profile.activation_rate
+      local damage_factor = 1 + ((reactor_state.damage or 0) / 140)
+      local gain = kind_profile.buildup_per_second
+        * (ticks / 60)
+        * profile.activation_rate
+        * math.max(0.12, reactor_state.power_fraction)
+        * damage_factor
       reactor_state.inventory[kind] = math.min(
         kind_profile.max_inventory,
         (reactor_state.inventory[kind] or 0) + gain
       )
     end
   elseif reactor_state.activated then
+    reactor_state.mode = (reactor_state.decay_heat or 0) > 2 and "decay_heat" or "offline"
+    reactor_state.power_fraction = 0
+    reactor_state.decay_heat = (reactor_state.decay_heat or 0) * math.pow(0.5, ticks / (20 * 60))
+    set_entity_active(entity, true)
+
     for _, kind in ipairs(radiation_order) do
       local kind_profile = radiation_kinds[kind]
       local current = reactor_state.inventory[kind] or 0
       local decay = math.pow(0.5, ticks / kind_profile.half_life_ticks)
       reactor_state.inventory[kind] = current * decay
     end
+  else
+    reactor_state.mode = "offline"
+    reactor_state.power_fraction = 0
+    reactor_state.decay_heat = 0
+    set_entity_active(entity, true)
   end
+
+  reactor_state.core_temperature = 25 + (reactor_state.power_fraction or 0) * 305 + (reactor_state.decay_heat or 0) * 1.8
+  reactor_state.pressure = (profile.nominal_pressure or 0) * math.max(0.05, reactor_state.power_fraction or 0)
+  reactor_state.water_level = support_ready and 100 or (has_eccs and 45 or 15)
+  reactor_state.containment_integrity = math.max(0, 100 - (reactor_state.damage or 0))
 
   storage.fk.reactors[key] = reactor_state
   return reactor_state
@@ -639,7 +858,15 @@ local function fluid_material(entity)
         return "heavy_water"
       end
 
-      if fluid.name == "water" or fluid.name == "fk-feedwater" or fluid.name == "fk-distilled-water" then
+      if fluid.name == "fk-contaminated-condensate" or fluid.name == "fk-hlw-solution" then
+        return "borated_fluid"
+      end
+
+      if fluid.name == "water"
+        or fluid.name == "fk-feedwater"
+        or fluid.name == "fk-distilled-water"
+        or fluid.name == "fk-primary-water"
+        or fluid.name == "fk-secondary-water" then
         return "water"
       end
     end
@@ -787,6 +1014,41 @@ local function spawn_particles_for(entity, profile, reactor_state)
       end
     end
   end
+end
+
+local function make_source_state(entity, profile)
+  local inventory = {}
+  for _, kind in ipairs(radiation_order) do
+    local kind_profile = radiation_kinds[kind]
+    inventory[kind] = kind_profile.max_inventory * (profile.source_level or 0.25)
+  end
+
+  return {
+    unit_number = entity.unit_number,
+    name = entity.name,
+    activated = true,
+    mode = "waste-source",
+    runtime_ticks = 0,
+    last_seen_tick = game.tick,
+    inventory = inventory
+  }
+end
+
+local function update_radiation_source_state(entity, profile, ticks)
+  local key = reactor_key(entity)
+  local source_state = storage.fk.sources[key] or make_source_state(entity, profile)
+  source_state.last_seen_tick = game.tick
+  source_state.runtime_ticks = (source_state.runtime_ticks or 0) + ticks
+
+  for _, kind in ipairs(radiation_order) do
+    local kind_profile = radiation_kinds[kind]
+    local target = kind_profile.max_inventory * (profile.source_level or 0.25)
+    local current = source_state.inventory[kind] or 0
+    source_state.inventory[kind] = current + (target - current) * 0.08
+  end
+
+  storage.fk.sources[key] = source_state
+  return source_state
 end
 
 local function armor_damage_modifier(player, kind)
@@ -941,6 +1203,7 @@ end
 
 local function update_reactors(ticks)
   local seen = {}
+  local seen_sources = {}
 
   for _, surface in pairs(game.surfaces) do
     local reactors = surface.find_entities_filtered({name = {"fk-swr-reactor", "fk-dwr-reactor"}})
@@ -952,11 +1215,34 @@ local function update_reactors(ticks)
         spawn_particles_for(reactor, profile, reactor_state)
       end
     end
+
+    local sources = surface.find_entities_filtered({
+      name = {
+        "fk-spent-fuel-pool",
+        "fk-cask-loading-station",
+        "fk-dry-cask-storage",
+        "fk-hot-cell"
+      }
+    })
+    for _, source in pairs(sources) do
+      local profile = radiation_source_profiles[source.name]
+      if profile and source.valid then
+        local source_state = update_radiation_source_state(source, profile, ticks)
+        seen_sources[reactor_key(source)] = true
+        spawn_particles_for(source, profile, source_state)
+      end
+    end
   end
 
   for key, reactor_state in pairs(storage.fk.reactors) do
     if not seen[key] and game.tick - (reactor_state.last_seen_tick or 0) > 600 then
       storage.fk.reactors[key] = nil
+    end
+  end
+
+  for key, source_state in pairs(storage.fk.sources) do
+    if not seen_sources[key] and game.tick - (source_state.last_seen_tick or 0) > 600 then
+      storage.fk.sources[key] = nil
     end
   end
 end
@@ -979,10 +1265,25 @@ local function print_selected_reactor_status(player)
   local reactor_state = storage.fk.reactors[reactor_key(selected)] or make_reactor_state(selected)
   player.print(
     string.format(
-      "Reaktor %s | aktiviert=%s | Laufzeit=%.1fs | A=%.1f B=%.1f G=%.1f N=%.1f",
+      "Reaktor %s | Zustand=%s | Leistung=%.0f%% | Temp=%.0f C | Druck=%.1f bar | Wasser=%.0f%% | Containment=%.0f%% | Fuel=%s%s",
       selected.name,
-      tostring(reactor_state.activated),
+      reactor_mode_label(reactor_state.mode or "offline"),
+      (reactor_state.power_fraction or 0) * 100,
+      reactor_state.core_temperature or 25,
+      reactor_state.pressure or 0,
+      reactor_state.water_level or 0,
+      reactor_state.containment_integrity or 100,
+      reactor_state.current_fuel or "-",
+      reactor_state.bad_fuel and " (falsch)" or ""
+    )
+  )
+  player.print(
+    string.format(
+      "Laufzeit=%.1fs | Abbrand=%.1fs | Nachwaerme=%.1f | fehlende Hilfssysteme=%s | A=%.1f B=%.1f G=%.1f N=%.1f",
       reactor_state.runtime_ticks / 60,
+      (reactor_state.burnup_ticks or 0) / 60,
+      reactor_state.decay_heat or 0,
+      join_names(reactor_state.missing_support),
       reactor_state.inventory.alpha or 0,
       reactor_state.inventory.beta or 0,
       reactor_state.inventory.gamma or 0,
@@ -995,6 +1296,21 @@ local test_items = {
   {name = "fk-swr-reactor", count = 2},
   {name = "fk-dwr-reactor", count = 2},
   {name = "uranium-fuel-cell", count = 50},
+  {name = "fk-dwr-fuel-assembly", count = 20},
+  {name = "fk-swr-fuel-assembly", count = 20},
+  {name = "fk-steam-generator", count = 4},
+  {name = "fk-pressurizer", count = 4},
+  {name = "fk-moisture-separator", count = 4},
+  {name = "fk-suppression-pool", count = 4},
+  {name = "fk-eccs-pump", count = 4},
+  {name = "fk-spent-fuel-pool", count = 2},
+  {name = "fk-cask-loading-station", count = 2},
+  {name = "fk-dry-cask-storage", count = 2},
+  {name = "fk-hot-cell", count = 2},
+  {name = "fk-hot-spent-fuel-assembly", count = 10},
+  {name = "fk-cooled-spent-fuel-assembly", count = 10},
+  {name = "fk-empty-cask", count = 10},
+  {name = "fk-loaded-cask", count = 10},
   {name = "stone-wall", count = 200},
   {name = "fk-lead-wall", count = 200},
   {name = "fk-lead-reinforced-concrete-wall", count = 200},
@@ -1049,8 +1365,19 @@ local function build_test_arena(player)
   if reactor and reactor.valid then
     local fuel_inventory = reactor.get_fuel_inventory()
     if fuel_inventory then
-      fuel_inventory.insert({name = "uranium-fuel-cell", count = 1})
+      fuel_inventory.insert({name = "fk-dwr-fuel-assembly", count = 1})
     end
+  end
+
+  local support_names = {
+    "fk-steam-generator",
+    "fk-pressurizer",
+    "fk-eccs-pump",
+    "fk-spent-fuel-pool",
+    "fk-dry-cask-storage"
+  }
+  for index, name in ipairs(support_names) do
+    try_create(surface, name, {x = reactor_position.x - 4 + index * 2, y = reactor_position.y + 6}, player.force)
   end
 
   local wall_y = math.floor(reactor_position.y)
@@ -1107,6 +1434,81 @@ local function run_kk_test_command(command)
   end
 end
 
+local function selected_reactor_state(player)
+  local selected = player.selected
+  if not selected or not reactor_profiles[selected.name] then
+    player.print("Kein Kernkraftwerk-Reaktor ausgewaehlt.")
+    return nil, nil
+  end
+
+  local key = reactor_key(selected)
+  local state = storage.fk.reactors[key] or make_reactor_state(selected)
+  storage.fk.reactors[key] = state
+  return selected, state
+end
+
+local function run_reactor_scram_command(command)
+  ensure_storage()
+  if not command.player_index then
+    return
+  end
+
+  local player = game.get_player(command.player_index)
+  if not player then
+    return
+  end
+
+  local reactor, state = selected_reactor_state(player)
+  if reactor and state then
+    state.manual_scram = true
+    set_entity_active(reactor, false)
+    player.print("SCRAM gesetzt: Reaktor faehrt in Nachwaerme/Sicherheitszustand.")
+  end
+end
+
+local function run_reactor_start_command(command)
+  ensure_storage()
+  if not command.player_index then
+    return
+  end
+
+  local player = game.get_player(command.player_index)
+  if not player then
+    return
+  end
+
+  local reactor, state = selected_reactor_state(player)
+  if reactor and state then
+    state.manual_scram = false
+    set_entity_active(reactor, true)
+    player.print("SCRAM aufgehoben: Reaktor darf bei Brennstoff und Hilfssystemen starten.")
+  end
+end
+
+local function run_reactor_power_command(command)
+  ensure_storage()
+  if not command.player_index then
+    return
+  end
+
+  local player = game.get_player(command.player_index)
+  if not player then
+    return
+  end
+
+  local _, state = selected_reactor_state(player)
+  if state then
+    local value = tonumber(command.parameter or "")
+    if not value then
+      player.print("Nutze `/fk-reactor-power 0..100`.")
+      return
+    end
+
+    state.power_target = math.max(0, math.min(1, value / 100))
+    player.print(string.format("Reaktor-Leistungsziel auf %.0f%% gesetzt.", state.power_target * 100))
+  end
+end
+
 script.on_init(function()
   ensure_storage()
 end)
@@ -1148,6 +1550,9 @@ end)
 
 commands.add_command("kk-test", "Kernkraftwerk-Testsetup. Optional: `/kk-test arena` oder `/kk-test clear`.", run_kk_test_command)
 commands.add_command("fk-test", "Alias fuer `/kk-test`.", run_kk_test_command)
+commands.add_command("fk-reactor-scram", "SCRAM fuer den ausgewaehlten Kernkraftwerk-Reaktor setzen.", run_reactor_scram_command)
+commands.add_command("fk-reactor-start", "SCRAM fuer den ausgewaehlten Kernkraftwerk-Reaktor aufheben.", run_reactor_start_command)
+commands.add_command("fk-reactor-power", "Leistungsziel fuer den ausgewaehlten Reaktor setzen: `/fk-reactor-power 0..100`.", run_reactor_power_command)
 
 script.on_event(defines.events.on_tick, function(event)
   ensure_storage()

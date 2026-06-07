@@ -46,5 +46,77 @@ data:extend({
     icon = "__base__/graphics/icons/fluid/water.png",
     subgroup = "fluid",
     order = "a[fluid]-a[water]-fk-heavy-water"
+  },
+  {
+    type = "fluid",
+    name = "fk-primary-water",
+    default_temperature = 15,
+    max_temperature = 350,
+    heat_capacity = "0.24kJ",
+    base_color = {0.12, 0.48, 0.86},
+    flow_color = {0.45, 0.86, 1.0},
+    icon = "__base__/graphics/icons/fluid/water.png",
+    subgroup = "fluid",
+    order = "a[fluid]-b[reactor]-a[fk-primary-water]"
+  },
+  {
+    type = "fluid",
+    name = "fk-secondary-water",
+    default_temperature = 15,
+    max_temperature = 350,
+    heat_capacity = "0.22kJ",
+    base_color = {0.42, 0.72, 0.94},
+    flow_color = {0.82, 0.94, 1.0},
+    icon = "__base__/graphics/icons/fluid/water.png",
+    subgroup = "fluid",
+    order = "a[fluid]-b[reactor]-b[fk-secondary-water]"
+  },
+  {
+    type = "fluid",
+    name = "fk-clean-steam",
+    default_temperature = 165,
+    max_temperature = 500,
+    heat_capacity = "0.2kJ",
+    base_color = {0.75, 0.75, 0.75},
+    flow_color = {1.0, 1.0, 1.0},
+    icon = "__base__/graphics/icons/fluid/steam.png",
+    subgroup = "fluid",
+    order = "a[fluid]-b[reactor]-c[fk-clean-steam]"
+  },
+  {
+    type = "fluid",
+    name = "fk-wet-radioactive-steam",
+    default_temperature = 165,
+    max_temperature = 500,
+    heat_capacity = "0.2kJ",
+    base_color = {0.55, 0.70, 0.35},
+    flow_color = {0.95, 1.0, 0.48},
+    icon = "__base__/graphics/icons/fluid/steam.png",
+    subgroup = "fluid",
+    order = "a[fluid]-b[reactor]-d[fk-wet-radioactive-steam]"
+  },
+  {
+    type = "fluid",
+    name = "fk-contaminated-condensate",
+    default_temperature = 40,
+    max_temperature = 100,
+    heat_capacity = "0.2kJ",
+    base_color = {0.28, 0.52, 0.18},
+    flow_color = {0.68, 0.92, 0.36},
+    icon = "__base__/graphics/icons/fluid/water.png",
+    subgroup = "fluid",
+    order = "a[fluid]-b[reactor]-e[fk-contaminated-condensate]"
+  },
+  {
+    type = "fluid",
+    name = "fk-hlw-solution",
+    default_temperature = 40,
+    max_temperature = 120,
+    heat_capacity = "0.18kJ",
+    base_color = {0.72, 0.26, 0.12},
+    flow_color = {1.0, 0.52, 0.22},
+    icon = "__base__/graphics/icons/fluid/sulfuric-acid.png",
+    subgroup = "fluid",
+    order = "a[fluid]-c[waste]-a[fk-hlw-solution]"
   }
 })
