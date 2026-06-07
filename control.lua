@@ -98,19 +98,19 @@ local wall_shielding = {
     alpha = {energy_loss = 0.98, absorb = 0.85, scatter = 0.10, speed_loss = 0.88},
     beta = {energy_loss = 0.72, absorb = 0.35, scatter = 0.22, speed_loss = 0.55},
     gamma = {energy_loss = 0.18, absorb = 0.08, scatter = 0.12, speed_loss = 0.04},
-    neutron = {energy_loss = 0.24, absorb = 0.05, scatter = 0.34, speed_loss = 0.26}
+    neutron = {energy_loss = 0.24, absorb = 0.05, scatter = 0.34, speed_loss = 0.26, capture_gamma = 0.02}
   },
   ["fk-lead-wall"] = {
     alpha = {energy_loss = 0.98, absorb = 0.85, scatter = 0.08, speed_loss = 0.84},
     beta = {energy_loss = 0.55, absorb = 0.22, scatter = 0.18, speed_loss = 0.36},
     gamma = {energy_loss = 0.62, absorb = 0.42, scatter = 0.18, speed_loss = 0.06},
-    neutron = {energy_loss = 0.08, absorb = 0.02, scatter = 0.10, speed_loss = 0.05}
+    neutron = {energy_loss = 0.08, absorb = 0.02, scatter = 0.10, speed_loss = 0.05, capture_gamma = 0.01}
   },
   ["fk-lead-reinforced-concrete-wall"] = {
     alpha = {energy_loss = 0.99, absorb = 0.92, scatter = 0.08, speed_loss = 0.90},
     beta = {energy_loss = 0.80, absorb = 0.45, scatter = 0.24, speed_loss = 0.60},
     gamma = {energy_loss = 0.56, absorb = 0.34, scatter = 0.20, speed_loss = 0.08},
-    neutron = {energy_loss = 0.48, absorb = 0.18, scatter = 0.48, speed_loss = 0.38}
+    neutron = {energy_loss = 0.48, absorb = 0.18, scatter = 0.48, speed_loss = 0.38, capture_gamma = 0.22}
   }
 }
 
@@ -118,7 +118,7 @@ local default_wall_shielding = {
   alpha = {energy_loss = 0.95, absorb = 0.75, scatter = 0.10, speed_loss = 0.80},
   beta = {energy_loss = 0.58, absorb = 0.25, scatter = 0.20, speed_loss = 0.45},
   gamma = {energy_loss = 0.16, absorb = 0.06, scatter = 0.10, speed_loss = 0.04},
-  neutron = {energy_loss = 0.18, absorb = 0.04, scatter = 0.25, speed_loss = 0.18}
+  neutron = {energy_loss = 0.18, absorb = 0.04, scatter = 0.25, speed_loss = 0.18, capture_gamma = 0.01}
 }
 
 local beta_safe_armors = {
@@ -134,6 +134,7 @@ local function ensure_storage()
   storage.fk = storage.fk or {}
   storage.fk.reactors = storage.fk.reactors or {}
   storage.fk.particles = storage.fk.particles or {}
+  storage.fk.pending_particles = storage.fk.pending_particles or {}
   if storage.fk.debug_particles == nil then
     storage.fk.debug_particles = false
   end
@@ -314,18 +315,18 @@ end
 
 local function scatter_particle(particle, shield, wall)
   if not shield.scatter or shield.scatter <= 0 then
-    return
+    return false
   end
 
   local speed = math.sqrt(particle.vx * particle.vx + particle.vy * particle.vy)
   if speed <= 0 then
-    return
+    return false
   end
 
   local seed = particle.age + particle.x * 17 + particle.y * 29 + (wall.unit_number or 1) * 43
   local roll = deterministic_unit(seed)
   if roll > shield.scatter then
-    return
+    return false
   end
 
   local current_angle = atan2(particle.vy, particle.vx)
@@ -336,34 +337,133 @@ local function scatter_particle(particle, shield, wall)
   particle.vx = math.cos(new_angle) * speed
   particle.vy = math.sin(new_angle) * speed
   particle.scattered = true
+  return true
 end
 
-local function draw_material_hit(particle, wall)
+local function hit_debug_style(hit_type, particle)
+  local profile = radiation_kinds[particle.kind]
+  local base_color = profile and profile.color or {r = 1, g = 1, b = 1, a = 1}
+  local styles = {
+    absorbed = {
+      text = "ABS",
+      radius = 0.52,
+      color = {r = 1.00, g = 0.15, b = 0.12, a = 0.70}
+    },
+    scattered = {
+      text = "STR",
+      radius = 0.46,
+      color = {r = 0.20, g = 0.85, b = 1.00, a = 0.70}
+    },
+    slowed = {
+      text = "SLOW",
+      radius = 0.38,
+      color = {r = 1.00, g = 0.85, b = 0.18, a = 0.65}
+    },
+    capture_gamma = {
+      text = "CAP->G",
+      radius = 0.58,
+      color = {r = 1.00, g = 0.55, b = 0.05, a = 0.78}
+    }
+  }
+
+  local style = styles[hit_type] or styles.slowed
+  style.base_color = base_color
+  return style
+end
+
+local function draw_material_hit(particle, wall, hit_type)
   if not storage.fk.debug_particles then
     return
   end
 
-  local profile = radiation_kinds[particle.kind]
-  if not profile then
-    return
-  end
-
-  local color = {
-    r = profile.color.r,
-    g = profile.color.g,
-    b = profile.color.b,
-    a = 0.45
-  }
+  local style = hit_debug_style(hit_type, particle)
 
   rendering.draw_circle({
     surface = wall.surface,
     target = {position = wall.position},
-    color = color,
-    radius = 0.42,
+    color = style.color,
+    radius = style.radius,
     width = 2,
     filled = false,
     time_to_live = particle_interval + 8
   })
+
+  rendering.draw_text({
+    surface = wall.surface,
+    target = {position = {wall.position.x, wall.position.y - 0.55}},
+    text = style.text,
+    color = style.color,
+    scale = 0.38,
+    alignment = "center",
+    vertical_alignment = "middle",
+    time_to_live = particle_interval + 8
+  })
+end
+
+local function add_particle(surface, entity, kind, kind_index, energy, seed)
+  if #storage.fk.particles >= max_particles then
+    table.remove(storage.fk.particles, 1)
+  end
+
+  local profile = radiation_kinds[kind]
+  local angle = deterministic_unit(entity.unit_number * 97 + game.tick * 13 + kind_index * 53 + seed * 31) * math.pi * 2
+  local speed = profile.speed * (0.75 + (seed % 5) * 0.08)
+
+  table.insert(storage.fk.particles, {
+    surface_index = surface.index,
+    kind = kind,
+    x = entity.position.x,
+    y = entity.position.y,
+    vx = math.cos(angle) * speed,
+    vy = math.sin(angle) * speed,
+    initial_speed = speed,
+    energy = energy,
+    age = 0,
+    max_age = profile.max_age,
+    blocked = false,
+    secondary = false
+  })
+end
+
+local function add_secondary_particle(surface, position, source_particle, kind, energy, angle_seed)
+  if #storage.fk.particles + #storage.fk.pending_particles >= max_particles then
+    table.remove(storage.fk.particles, 1)
+  end
+
+  local profile = radiation_kinds[kind]
+  local angle = deterministic_unit(angle_seed) * math.pi * 2
+  local speed = profile.speed * 0.72
+
+  table.insert(storage.fk.pending_particles, {
+    surface_index = surface.index,
+    kind = kind,
+    x = position.x,
+    y = position.y,
+    vx = math.cos(angle) * speed,
+    vy = math.sin(angle) * speed,
+    initial_speed = speed,
+    energy = energy,
+    age = 0,
+    max_age = math.floor(profile.max_age * 0.45),
+    blocked = false,
+    secondary = true,
+    parent_kind = source_particle.kind
+  })
+end
+
+local function maybe_emit_capture_gamma(particle, wall, shield, seed)
+  if particle.kind ~= "neutron" or not shield.capture_gamma or shield.capture_gamma <= 0 then
+    return false
+  end
+
+  if deterministic_unit(seed + 71) > shield.capture_gamma then
+    return false
+  end
+
+  local gamma_energy = math.max(0.04, math.min(0.22, particle.energy * 0.28))
+  add_secondary_particle(wall.surface, wall.position, particle, "gamma", gamma_energy, seed + 97)
+  particle.energy = particle.energy * 0.72
+  return true
 end
 
 local function apply_wall_shielding(particle, wall)
@@ -371,6 +471,8 @@ local function apply_wall_shielding(particle, wall)
   local shield = material[particle.kind] or default_wall_shielding[particle.kind]
   local seed = particle.age + particle.x * 31 + particle.y * 37 + (wall.unit_number or 1) * 19
   local absorbed = deterministic_unit(seed) < (shield.absorb or 0)
+  local capture_gamma = false
+  local scattered = false
 
   if absorbed then
     particle.energy = 0
@@ -385,43 +487,23 @@ local function apply_wall_shielding(particle, wall)
   particle.absorbed = absorbed
 
   if not absorbed then
-    scatter_particle(particle, shield, wall)
+    scattered = scatter_particle(particle, shield, wall)
+    capture_gamma = maybe_emit_capture_gamma(particle, wall, shield, seed)
   end
 
-  draw_material_hit(particle, wall)
+  if capture_gamma then
+    draw_material_hit(particle, wall, "capture_gamma")
+  elseif absorbed then
+    draw_material_hit(particle, wall, "absorbed")
+  elseif scattered then
+    draw_material_hit(particle, wall, "scattered")
+  else
+    draw_material_hit(particle, wall, "slowed")
+  end
 end
 
 local function particle_speed(particle)
   return math.sqrt(particle.vx * particle.vx + particle.vy * particle.vy)
-end
-
-local function deterministic_angle(entity, kind_index, seed)
-  local value = entity.unit_number * 97 + game.tick * 13 + kind_index * 53 + seed * 31
-  return deterministic_unit(value) * math.pi * 2
-end
-
-local function add_particle(surface, entity, kind, kind_index, energy, seed)
-  if #storage.fk.particles >= max_particles then
-    table.remove(storage.fk.particles, 1)
-  end
-
-  local profile = radiation_kinds[kind]
-  local angle = deterministic_angle(entity, kind_index, seed)
-  local speed = profile.speed * (0.75 + (seed % 5) * 0.08)
-
-  table.insert(storage.fk.particles, {
-    surface_index = surface.index,
-    kind = kind,
-    x = entity.position.x,
-    y = entity.position.y,
-    vx = math.cos(angle) * speed,
-    vy = math.sin(angle) * speed,
-    initial_speed = speed,
-    energy = energy,
-    age = 0,
-    max_age = profile.max_age,
-    blocked = false
-  })
 end
 
 local function spawn_particles_for(entity, profile, reactor_state)
@@ -507,6 +589,7 @@ end
 
 local function update_particles(ticks)
   local next_particles = {}
+  storage.fk.pending_particles = {}
 
   for _, particle in pairs(storage.fk.particles) do
     local surface = game.surfaces[particle.surface_index]
@@ -555,6 +638,14 @@ local function update_particles(ticks)
     end
   end
 
+  for _, particle in pairs(storage.fk.pending_particles) do
+    if #next_particles >= max_particles then
+      table.remove(next_particles, 1)
+    end
+    table.insert(next_particles, particle)
+  end
+
+  storage.fk.pending_particles = {}
   storage.fk.particles = next_particles
 end
 
@@ -697,6 +788,7 @@ end
 
 local function clear_test_particles(player)
   storage.fk.particles = {}
+  storage.fk.pending_particles = {}
   rendering.clear("Factorio_Kernkraftwerk")
   player.print("Kernkraftwerk-Testsetup: Partikel und Debug-Renderings geloescht.")
 end
@@ -756,6 +848,7 @@ end)
 commands.add_command("fk-radiation-clear", "Entfernt simulierte Strahlungspartikel.", function(command)
   ensure_storage()
   storage.fk.particles = {}
+  storage.fk.pending_particles = {}
   rendering.clear("Factorio_Kernkraftwerk")
 
   if command.player_index then

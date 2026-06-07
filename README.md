@@ -48,6 +48,13 @@ Initialer Factorio-2.0-Mod fuer Wasserreaktoren und Strahlung.
 - Treffer am Spieler deponieren einen Teil der Partikelenergie und senken die Restenergie des Partikels.
 - Alpha wird an Waenden fast immer absorbiert, Gamma wird vor allem durch Blei absorbiert, Neutronen werden durch Beton/Borcarbid staerker moderiert.
 
+## Materialtreffer
+
+- `ABS`: Partikel wurde absorbiert.
+- `STR`: Partikel wurde gestreut und fliegt mit geaenderter Richtung weiter.
+- `SLOW`: Partikel wurde vor allem abgebremst bzw. hat Energie verloren.
+- `CAP->G`: Neutron wurde eingefangen und erzeugt ein schwaches Gamma-Sekundaerpartikel.
+
 ## Entwicklungsumgebung
 
 Zielumgebung: Windows.
