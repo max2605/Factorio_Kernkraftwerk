@@ -11,6 +11,7 @@ local reactor_profiles = {
       ["uranium-fuel-cell"] = true
     },
     required_support = {
+      ["fk-swr-core-loop"] = 1,
       ["fk-moisture-separator"] = 1,
       ["fk-suppression-pool"] = 1
     },
@@ -33,6 +34,7 @@ local reactor_profiles = {
       ["uranium-fuel-cell"] = true
     },
     required_support = {
+      ["fk-dwr-coolant-loop"] = 1,
       ["fk-steam-generator"] = 1,
       ["fk-pressurizer"] = 1
     },
@@ -76,16 +78,19 @@ local support_radius = 12
 local severe_damage_threshold = 100
 
 local support_checks = {
+  ["fk-dwr-coolant-loop"] = {
+    fluids = {["fk-borated-water"] = true, ["fk-primary-water"] = true}
+  },
+  ["fk-swr-core-loop"] = {
+    fluids = {["fk-feedwater"] = true, ["fk-wet-radioactive-steam"] = true}
+  },
   ["fk-steam-generator"] = {
-    recipes = {["fk-dwr-steam-generation"] = true},
     fluids = {["fk-primary-water"] = true, ["fk-secondary-water"] = true, ["fk-clean-steam"] = true}
   },
   ["fk-pressurizer"] = {
-    recipes = {["fk-dwr-primary-loop"] = true, ["fk-eccs-injection"] = true},
     fluids = {["fk-borated-water"] = true, ["fk-primary-water"] = true}
   },
   ["fk-moisture-separator"] = {
-    recipes = {["fk-swr-steam-drying"] = true},
     fluids = {
       ["fk-wet-radioactive-steam"] = true,
       ["fk-clean-steam"] = true,
@@ -93,11 +98,9 @@ local support_checks = {
     }
   },
   ["fk-suppression-pool"] = {
-    recipes = {["fk-condensate-cleanup"] = true, ["fk-swr-core-steam"] = true},
     fluids = {["water"] = true, ["fk-feedwater"] = true, ["fk-contaminated-condensate"] = true}
   },
   ["fk-eccs-pump"] = {
-    recipes = {["fk-eccs-injection"] = true},
     fluids = {["fk-borated-water"] = true, ["fk-primary-water"] = true}
   }
 }
@@ -505,19 +508,140 @@ local function entity_has_any_fluid(entity, allowed)
   return false
 end
 
+local radioactive_items = {
+  ["fk-hot-spent-fuel-assembly"] = 1.00,
+  ["fk-cooled-spent-fuel-assembly"] = 0.35,
+  ["fk-loaded-cask"] = 0.22,
+  ["fk-plutonium-product"] = 0.80,
+  ["fk-ilw-package"] = 0.18,
+  ["fk-hlw-glass"] = 0.45,
+  ["fk-mox-fuel-assembly"] = 0.30,
+  ["uranium-fuel-cell"] = 0.12,
+  ["uranium-235"] = 0.16,
+  ["uranium-238"] = 0.04
+}
+
+local radioactive_fluids = {
+  ["fk-contaminated-condensate"] = 0.35,
+  ["fk-hlw-solution"] = 0.90,
+  ["fk-wet-radioactive-steam"] = 0.28
+}
+
+local radioactive_recipes = {
+  ["fk-spent-fuel-cooling"] = 0.80,
+  ["fk-loaded-cask"] = 0.45,
+  ["fk-dry-cask-store"] = 0.30,
+  ["fk-spent-fuel-reprocessing"] = 1.00,
+  ["fk-hlw-vitrification"] = 0.85,
+  ["fk-condensate-cleanup"] = 0.28
+}
+
+local function inventory_radioactivity(inventory)
+  if not inventory or not inventory.valid then
+    return 0
+  end
+
+  local level = 0
+  for name, weight in pairs(radioactive_items) do
+    local count = inventory.get_item_count(name)
+    if count and count > 0 then
+      level = level + math.min(1.5, count * weight * 0.18)
+    end
+  end
+
+  return level
+end
+
+local function entity_item_radioactivity(entity)
+  local level = 0
+  local inventories = {
+    defines.inventory.assembling_machine_input,
+    defines.inventory.assembling_machine_output,
+    defines.inventory.chest,
+    defines.inventory.fuel,
+    defines.inventory.burnt_result
+  }
+
+  for _, inventory_id in pairs(inventories) do
+    local ok, inventory = pcall(function()
+      return entity.get_inventory(inventory_id)
+    end)
+
+    if ok and inventory then
+      level = level + inventory_radioactivity(inventory)
+    end
+  end
+
+  return level
+end
+
+local function entity_fluid_radioactivity(entity)
+  local ok, fluidbox = pcall(function()
+    return entity.fluidbox
+  end)
+
+  if not ok or not fluidbox then
+    return 0
+  end
+
+  local length_ok, length = pcall(function()
+    return #fluidbox
+  end)
+
+  if not length_ok then
+    return 0
+  end
+
+  local level = 0
+  for i = 1, length do
+    local slot_ok, fluid = pcall(function()
+      return fluidbox[i]
+    end)
+
+    if slot_ok and fluid and fluid.name and radioactive_fluids[fluid.name] then
+      level = level + math.min(1.5, (fluid.amount or 0) / 100 * radioactive_fluids[fluid.name])
+    end
+  end
+
+  return level
+end
+
+local function entity_is_working(entity)
+  local ok, status = pcall(function()
+    return entity.status
+  end)
+
+  return ok and status == defines.entity_status.working
+end
+
+local function radiation_source_activity(entity)
+  local item_level = entity_item_radioactivity(entity)
+  local fluid_level = entity_fluid_radioactivity(entity)
+  local recipe_name = entity_recipe_name(entity)
+  local recipe_level = 0
+
+  if recipe_name and radioactive_recipes[recipe_name] and entity_is_working(entity) then
+    recipe_level = radioactive_recipes[recipe_name]
+  end
+
+  return math.min(1.5, item_level + fluid_level + recipe_level)
+end
+
 local function support_is_coupled(entity)
   local check = support_checks[entity.name]
   if not check then
     return true
   end
 
-  local recipe_name = entity_recipe_name(entity)
-  if recipe_name and check.recipes and check.recipes[recipe_name] then
+  if check.fluids and entity_has_any_fluid(entity, check.fluids) then
     return true
   end
 
-  if check.fluids and entity_has_any_fluid(entity, check.fluids) then
-    return true
+  if entity_is_working(entity) then
+    local recipe_name = entity_recipe_name(entity)
+    if recipe_name and check.recipes and check.recipes[recipe_name] then
+      return true
+    end
   end
 
   return false
@@ -532,6 +656,8 @@ local function scan_reactor_support(entity, profile)
       {entity.position.x + support_radius, entity.position.y + support_radius}
     },
     name = {
+      "fk-dwr-coolant-loop",
+      "fk-swr-core-loop",
       "fk-steam-generator",
       "fk-pressurizer",
       "fk-moisture-separator",
@@ -1147,18 +1273,19 @@ local function spawn_particles_for(entity, profile, reactor_state)
   end
 end
 
-local function make_source_state(entity, profile)
+local function make_source_state(entity, profile, activity)
   local inventory = {}
   for _, kind in ipairs(radiation_order) do
     local kind_profile = radiation_kinds[kind]
-    inventory[kind] = kind_profile.max_inventory * (profile.source_level or 0.25)
+    inventory[kind] = kind_profile.max_inventory * (profile.source_level or 0.25) * (activity or 0)
   end
 
   return {
     unit_number = entity.unit_number,
     name = entity.name,
-    activated = true,
+    activated = (activity or 0) > 0.01,
     mode = "waste-source",
+    activity = activity or 0,
     runtime_ticks = 0,
     last_seen_tick = game.tick,
     inventory = inventory
@@ -1167,15 +1294,23 @@ end
 
 local function update_radiation_source_state(entity, profile, ticks)
   local key = reactor_key(entity)
-  local source_state = storage.fk.sources[key] or make_source_state(entity, profile)
+  local activity = radiation_source_activity(entity)
+  local source_state = storage.fk.sources[key] or make_source_state(entity, profile, activity)
   source_state.last_seen_tick = game.tick
   source_state.runtime_ticks = (source_state.runtime_ticks or 0) + ticks
+  source_state.activity = activity
+  source_state.activated = activity > 0.01
 
   for _, kind in ipairs(radiation_order) do
     local kind_profile = radiation_kinds[kind]
-    local target = kind_profile.max_inventory * (profile.source_level or 0.25)
+    local target = kind_profile.max_inventory * (profile.source_level or 0.25) * activity
     local current = source_state.inventory[kind] or 0
-    source_state.inventory[kind] = current + (target - current) * 0.08
+    if activity > 0.01 then
+      source_state.inventory[kind] = current + (target - current) * 0.08
+    else
+      local decay = math.pow(0.5, ticks / kind_profile.half_life_ticks)
+      source_state.inventory[kind] = current * decay
+    end
   end
 
   storage.fk.sources[key] = source_state
@@ -1567,6 +1702,8 @@ local test_items = {
   {name = "fk-swr-reactor", count = 2},
   {name = "fk-dwr-reactor", count = 2},
   {name = "fk-reactor-interface", count = 4},
+  {name = "fk-dwr-coolant-loop", count = 4},
+  {name = "fk-swr-core-loop", count = 4},
   {name = "uranium-fuel-cell", count = 50},
   {name = "fk-dwr-fuel-assembly", count = 20},
   {name = "fk-swr-fuel-assembly", count = 20},
@@ -1633,6 +1770,28 @@ local function try_set_recipe(entity, recipe)
   end
 end
 
+local function try_set_fluid(entity, fluid_name, amount, temperature)
+  if not entity or not entity.valid or not fluid_name then
+    return
+  end
+
+  pcall(function()
+    local fluidbox = entity.fluidbox
+    if not fluidbox then
+      return
+    end
+
+    for i = 1, #fluidbox do
+      fluidbox[i] = {
+        name = fluid_name,
+        amount = amount or 100,
+        temperature = temperature or 25
+      }
+      return
+    end
+  end)
+end
+
 local function build_test_arena(player)
   local surface = player.surface
   local base_position = {
@@ -1650,16 +1809,18 @@ local function build_test_arena(player)
   end
 
   local support_setups = {
-    {name = "fk-steam-generator", recipe = "fk-dwr-steam-generation"},
-    {name = "fk-pressurizer", recipe = "fk-dwr-primary-loop"},
-    {name = "fk-eccs-pump", recipe = "fk-eccs-injection"},
+    {name = "fk-dwr-coolant-loop", recipe = "fk-dwr-primary-loop", fluid = "fk-borated-water"},
+    {name = "fk-steam-generator", recipe = "fk-dwr-steam-generation", fluid = "fk-primary-water"},
+    {name = "fk-pressurizer", recipe = "fk-dwr-primary-loop", fluid = "fk-primary-water"},
+    {name = "fk-eccs-pump", recipe = "fk-eccs-injection", fluid = "fk-borated-water"},
     {name = "fk-spent-fuel-pool", recipe = "fk-spent-fuel-cooling"},
     {name = "fk-dry-cask-storage", recipe = "fk-dry-cask-store"},
     {name = "fk-reactor-interface"}
   }
   for index, setup in ipairs(support_setups) do
-    local support = try_create(surface, setup.name, {x = reactor_position.x - 6 + index * 2, y = reactor_position.y + 6}, player.force)
+    local support = try_create(surface, setup.name, {x = reactor_position.x - 8 + index * 2, y = reactor_position.y + 6}, player.force)
     try_set_recipe(support, setup.recipe)
+    try_set_fluid(support, setup.fluid, 100, 25)
   end
 
   local wall_y = math.floor(reactor_position.y)

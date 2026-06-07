@@ -94,6 +94,18 @@ data:extend({
     "__base__/graphics/icons/constant-combinator.png",
     20
   ),
+  make_placeable_item(
+    "fk-dwr-coolant-loop",
+    "production-machine",
+    "e[fk-nuclear]-a0[fk-dwr-coolant-loop]",
+    "__base__/graphics/icons/pipe-to-ground.png"
+  ),
+  make_placeable_item(
+    "fk-swr-core-loop",
+    "production-machine",
+    "e[fk-nuclear]-a1[fk-swr-core-loop]",
+    "__base__/graphics/icons/pipe.png"
+  ),
   {
     type = "item",
     name = "fk-reactor-control-unit",

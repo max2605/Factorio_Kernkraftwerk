@@ -54,6 +54,8 @@ data:extend({
       {type = "unlock-recipe", recipe = "fk-swr-fuel-assembly"},
       {type = "unlock-recipe", recipe = "fk-swr-reactor"},
       {type = "unlock-recipe", recipe = "fk-dwr-reactor"},
+      {type = "unlock-recipe", recipe = "fk-dwr-coolant-loop"},
+      {type = "unlock-recipe", recipe = "fk-swr-core-loop"},
       {type = "unlock-recipe", recipe = "fk-steam-generator"},
       {type = "unlock-recipe", recipe = "fk-pressurizer"},
       {type = "unlock-recipe", recipe = "fk-moisture-separator"},

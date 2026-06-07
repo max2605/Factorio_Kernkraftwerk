@@ -209,6 +209,36 @@ data:extend({
   },
   {
     type = "recipe",
+    name = "fk-dwr-coolant-loop",
+    enabled = false,
+    energy_required = 7,
+    ingredients = {
+      {type = "item", name = "steel-plate", amount = 70},
+      {type = "item", name = "pipe", amount = 45},
+      {type = "item", name = "pump", amount = 2},
+      {type = "item", name = "fk-reactor-control-unit", amount = 2}
+    },
+    results = {
+      {type = "item", name = "fk-dwr-coolant-loop", amount = 1}
+    }
+  },
+  {
+    type = "recipe",
+    name = "fk-swr-core-loop",
+    enabled = false,
+    energy_required = 7,
+    ingredients = {
+      {type = "item", name = "steel-plate", amount = 60},
+      {type = "item", name = "pipe", amount = 50},
+      {type = "item", name = "pump", amount = 2},
+      {type = "item", name = "fk-reactor-control-unit", amount = 2}
+    },
+    results = {
+      {type = "item", name = "fk-swr-core-loop", amount = 1}
+    }
+  },
+  {
+    type = "recipe",
     name = "fk-pressurizer",
     enabled = false,
     energy_required = 8,

@@ -85,6 +85,24 @@ data:extend({
     "__base__/graphics/icons/nuclear-reactor.png"
   ),
   make_reactor_interface(),
+  make_nuclear_machine(
+    "fk-dwr-coolant-loop",
+    {"entity-name.fk-dwr-coolant-loop"},
+    "e[fk-nuclear]-a0[fk-dwr-coolant-loop]",
+    "__base__/graphics/icons/pipe-to-ground.png",
+    420,
+    1.2,
+    "900kW"
+  ),
+  make_nuclear_machine(
+    "fk-swr-core-loop",
+    {"entity-name.fk-swr-core-loop"},
+    "e[fk-nuclear]-a1[fk-swr-core-loop]",
+    "__base__/graphics/icons/pipe.png",
+    420,
+    1.2,
+    "900kW"
+  ),
   make_wall(
     "fk-lead-wall",
     {"entity-name.fk-lead-wall"},

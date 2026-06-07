@@ -9,6 +9,7 @@ Initialer Factorio-2.0-Mod fuer Wasserreaktoren und Strahlung.
 - Brennstoffkreislauf: Uranerz -> Yellowcake -> UF6 -> UO2 -> Pellets -> Brennstaebe -> SWR-/DWR-Brennelemente
 - DWR-Hilfssysteme: Dampferzeuger, Druckhalter, boriertes Primaerwasser und sauberer Sekundaerdampf
 - SWR-Hilfssysteme: radioaktiver Nassdampf, Feuchteabscheider, kontaminiertes Kondensat und Suppressionspool
+- Pipebare Loop-Anlagen: `fk-dwr-coolant-loop` fuer Primaerwasser und `fk-swr-core-loop` fuer SWR-Speisewasser/Nassdampf
 - Waste-Back-End: Abklingbecken, CASTOR-Beladung, Trockenlager, Wiederaufarbeitung, HLW/ILW und MOX
 - Reaktorzustaende: ausgeschaltet, Start-up, kritisch/stabil, SCRAM, Nachzerfallswaerme und beschaedigt
 - Reaktor-Circuit-Interface (`fk-reactor-interface`) gibt Statussignale des naechsten Reaktors aus
@@ -65,9 +66,10 @@ Initialer Factorio-2.0-Mod fuer Wasserreaktoren und Strahlung.
 
 - DWR-Reaktoren erwarten im Umkreis Dampferzeuger und Druckhalter; ECCS-Pumpen reduzieren Schaden bei Stoerfaellen.
 - SWR-Reaktoren erwarten im Umkreis Feuchteabscheider und Suppressionspool; ECCS-Pumpen wirken auch dort als Notkuehlung.
+- Der Factorio-Heat-Reaktor selbst hat keine Fluidbox; die reale Fluidkopplung laeuft ueber die pipebaren Loop-Anlagen neben dem Reaktor.
 - Pflichtsysteme zaehlen nur als gekoppelt, wenn sie passende Rezepte fahren oder passende Fluide enthalten.
 - Fehlende oder nicht gekoppelte Pflichtsysteme verhindern stabilen Betrieb und bauen Reaktorschaden sowie Nachzerfallswaerme auf.
-- Abklingbecken, Cask-Ladestation, Trockenlager und Hot Cell sind eigenstaendige Strahlungsquellen.
+- Leere Abklingbecken, Cask-Ladestationen, Trockenlager und Hot Cells strahlen nicht pauschal; sie werden erst mit radioaktivem Inhalt oder aktivem radioaktivem Prozess zur Strahlungsquelle.
 
 ## Circuit-Signale
 
