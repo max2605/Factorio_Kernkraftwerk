@@ -70,6 +70,7 @@ Initialer Factorio-2.0-Mod fuer Wasserreaktoren und Strahlung.
 - DWR-Reaktoren erwarten im Umkreis Dampferzeuger und Druckhalter; ECCS-Pumpen reduzieren Schaden bei Stoerfaellen.
 - SWR-Reaktoren erwarten im Umkreis Feuchteabscheider und Suppressionspool; ECCS-Pumpen wirken auch dort als Notkuehlung.
 - DWR und SWR sind pipebare Nuklear-Prozessmaschinen; Temperatur, Wasserstand, Druck und Nachwaerme bleiben die zentralen Zustandswerte.
+- Reaktor- und Dampferzeuger-Ausgangstemperaturen werden scriptseitig dynamisch aus Eingangstemperatur, Leistung, Nachwaerme und Fluidmenge als Durchflussproxy berechnet.
 - Pflichtsysteme zaehlen nur als gekoppelt, wenn sie passende Rezepte fahren oder passende Fluide enthalten.
 - Fehlende oder nicht gekoppelte Pflichtsysteme verhindern stabilen Betrieb und bauen Reaktorschaden sowie Nachzerfallswaerme auf.
 - Leere Abklingbecken, Cask-Ladestationen, Trockenlager und Hot Cells strahlen nicht pauschal; sie werden erst mit radioaktivem Inhalt oder aktivem radioaktivem Prozess zur Strahlungsquelle.
@@ -89,10 +90,15 @@ Ein `fk-reactor-interface` koppelt sich an den naechsten SWR/DWR im Umkreis von 
 - `R`: Gesamt-Strahlungsinventar
 - `S`: Zustandscode, 0 offline, 1 Start-up, 2 kritisch, 3 SCRAM, 4 Nachwaerme, 5 beschaedigt
 - `A`, `E`, `G`, `N`: Alpha-, Beta-, Gamma- und Neutroneninventar
+- `I`: Kuehlmittel-Eingangstemperatur in Grad C
+- `O`: Kuehlmittel-Ausgangstemperatur in Grad C
+- `U`: Dampf-/Siedetemperatur in Grad C
+- `F`: Kuehlmittelmenge als Durchflussproxy
+- `X`: Kuehlungsdefizit
 
 ## Ingame-UI
 
-`/fk-ui` zeigt ein kompaktes Statuspanel oben im Spiel. Wenn ein Reaktor ausgewaehlt ist, zeigt es dessen Zustand direkt. Wenn ein `fk-reactor-interface` ausgewaehlt ist, zeigt es den gekoppelten Reaktor im Umkreis. Aktuell ist die UI nur lesend: Leistung, Leistungsziel, Temperatur, Druck, Wasserstand, Nachwaerme, Containment, Schaden, fehlende Hilfssysteme und Strahlungsinventar. Steuerbefehle per UI oder Circuit-Eingang kommen im naechsten Schritt.
+`/fk-ui` zeigt ein kompaktes Statuspanel oben im Spiel. Wenn ein Reaktor ausgewaehlt ist, zeigt es dessen Zustand direkt. Wenn ein `fk-reactor-interface` ausgewaehlt ist, zeigt es den gekoppelten Reaktor im Umkreis. Aktuell ist die UI nur lesend: Leistung, Leistungsziel, Temperatur, Druck, Wasserstand, Nachwaerme, Kuehlmittel-Ein/Ausgang, Dampftemperatur, Durchflussproxy, Kuehlungsdefizit, Containment, Schaden, fehlende Hilfssysteme und Strahlungsinventar. Steuerbefehle per UI oder Circuit-Eingang kommen im naechsten Schritt.
 
 ## Materialtreffer
 

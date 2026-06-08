@@ -124,7 +124,12 @@ local circuit_signals = {
   {signal = "signal-A", field = "alpha_inventory", scale = 1},
   {signal = "signal-E", field = "beta_inventory", scale = 1},
   {signal = "signal-G", field = "gamma_inventory", scale = 1},
-  {signal = "signal-N", field = "neutron_inventory", scale = 1}
+  {signal = "signal-N", field = "neutron_inventory", scale = 1},
+  {signal = "signal-I", field = "coolant_in_temperature", scale = 1},
+  {signal = "signal-O", field = "coolant_out_temperature", scale = 1},
+  {signal = "signal-U", field = "steam_temperature", scale = 1},
+  {signal = "signal-F", field = "coolant_flow", scale = 1},
+  {signal = "signal-X", field = "cooling_deficit", scale = 1}
 }
 
 local mode_codes = {
@@ -341,6 +346,10 @@ local function distance(a, b)
   return math.sqrt(dx * dx + dy * dy)
 end
 
+local function clamp(value, minimum, maximum)
+  return math.max(minimum, math.min(maximum, value))
+end
+
 local function atan2(y, x)
   if x > 0 then
     return math.atan(y / x)
@@ -439,6 +448,13 @@ local function make_reactor_state(entity)
     burnup_ticks = 0,
     decay_heat = 0,
     core_temperature = 25,
+    coolant_in_temperature = 25,
+    coolant_out_temperature = 25,
+    secondary_in_temperature = 25,
+    steam_temperature = 25,
+    coolant_flow = 0,
+    heat_transfer = 0,
+    cooling_deficit = 0,
     pressure = 0,
     water_level = 0,
     containment_integrity = 100,
@@ -717,6 +733,152 @@ local function set_entity_active(entity, active)
   end)
 end
 
+local function read_fluidbox(entity, slot, fallback_name, fallback_temperature)
+  local ok, fluid = pcall(function()
+    return entity.fluidbox and entity.fluidbox[slot]
+  end)
+
+  if ok and fluid and fluid.name then
+    return {
+      name = fluid.name,
+      amount = fluid.amount or 0,
+      temperature = fluid.temperature or fallback_temperature or 25
+    }
+  end
+
+  return {
+    name = fallback_name,
+    amount = 0,
+    temperature = fallback_temperature or 25
+  }
+end
+
+local function write_fluidbox(entity, slot, name, amount, temperature)
+  if not entity or not entity.valid or not name then
+    return false
+  end
+
+  local ok = pcall(function()
+    if entity.fluidbox then
+      entity.fluidbox[slot] = {
+        name = name,
+        amount = math.max(0, amount or 0),
+        temperature = temperature or 25
+      }
+    end
+  end)
+
+  return ok
+end
+
+local function flow_factor(amount)
+  return clamp((amount or 0) / 100, 0.20, 1.60)
+end
+
+local function update_dwr_reactor_temperatures(entity, reactor_state)
+  local primary = read_fluidbox(entity, 1, "fk-primary-water", 25)
+  local power = reactor_state.power_fraction or 0
+  local decay = reactor_state.decay_heat or 0
+  local flow = flow_factor(primary.amount)
+  local thermal_delta = ((power * 155) + (decay * 1.1)) / flow
+
+  if reactor_state.mode == "offline" and not reactor_state.activated then
+    thermal_delta = 0
+  elseif thermal_delta < 8 and reactor_state.activated then
+    thermal_delta = 8
+  end
+
+  local output_temperature = clamp(primary.temperature + thermal_delta, 20, 350)
+  local output_amount = math.max(5, primary.amount > 0 and primary.amount or 20)
+  write_fluidbox(entity, 3, "fk-hot-primary-water", output_amount, output_temperature)
+
+  reactor_state.coolant_in_temperature = primary.temperature
+  reactor_state.coolant_out_temperature = output_temperature
+  reactor_state.secondary_in_temperature = reactor_state.secondary_in_temperature or 25
+  reactor_state.steam_temperature = reactor_state.steam_temperature or output_temperature
+  reactor_state.coolant_flow = primary.amount or 0
+  reactor_state.heat_transfer = math.max(0, output_temperature - primary.temperature) * flow
+  reactor_state.cooling_deficit = clamp(100 - (primary.amount or 0), 0, 100)
+end
+
+local function update_swr_reactor_temperatures(entity, reactor_state)
+  local water = read_fluidbox(entity, 1, "water", 25)
+  local power = reactor_state.power_fraction or 0
+  local decay = reactor_state.decay_heat or 0
+  local flow = flow_factor(water.amount)
+  local boiling_margin = power > 0.01 and 85 or 0
+  local thermal_delta = (boiling_margin + (power * 185) + (decay * 1.25)) / flow
+
+  if reactor_state.mode == "offline" and not reactor_state.activated then
+    thermal_delta = 0
+  end
+
+  local steam_temperature = clamp(water.temperature + thermal_delta, water.temperature, 500)
+  if steam_temperature >= 100 then
+    write_fluidbox(entity, 2, "fk-wet-radioactive-steam", math.max(5, water.amount > 0 and water.amount or 20), steam_temperature)
+  end
+
+  reactor_state.coolant_in_temperature = water.temperature
+  reactor_state.coolant_out_temperature = steam_temperature
+  reactor_state.secondary_in_temperature = water.temperature
+  reactor_state.steam_temperature = steam_temperature
+  reactor_state.coolant_flow = water.amount or 0
+  reactor_state.heat_transfer = math.max(0, steam_temperature - water.temperature) * flow
+  reactor_state.cooling_deficit = clamp(100 - (water.amount or 0), 0, 100)
+end
+
+local function update_reactor_temperatures(entity, reactor_state)
+  if entity.name == "fk-dwr-reactor" then
+    update_dwr_reactor_temperatures(entity, reactor_state)
+  elseif entity.name == "fk-swr-reactor" then
+    update_swr_reactor_temperatures(entity, reactor_state)
+  end
+end
+
+local function update_steam_generator_temperatures(entity)
+  local hot_primary = read_fluidbox(entity, 1, "fk-hot-primary-water", 25)
+  local feedwater = read_fluidbox(entity, 2, "fk-feedwater", 25)
+  local exchange_flow = math.min(flow_factor(hot_primary.amount), flow_factor(feedwater.amount))
+  local available_delta = math.max(0, hot_primary.temperature - feedwater.temperature)
+  local transferred_delta = clamp(available_delta * 0.58 * exchange_flow, 0, 180)
+  local primary_return_temperature = clamp(hot_primary.temperature - transferred_delta, 20, hot_primary.temperature)
+  local steam_temperature = feedwater.temperature
+
+  if transferred_delta > 20 then
+    steam_temperature = clamp(feedwater.temperature + transferred_delta * 1.25, 100, math.max(100, hot_primary.temperature - 5))
+  end
+
+  write_fluidbox(entity, 3, "fk-primary-water", math.max(5, hot_primary.amount * 0.95), primary_return_temperature)
+  write_fluidbox(entity, 4, "steam", math.max(0, feedwater.amount), steam_temperature)
+end
+
+local function update_moisture_separator_temperatures(entity)
+  local wet_steam = read_fluidbox(entity, 1, "fk-wet-radioactive-steam", 100)
+  if wet_steam.amount <= 0 then
+    return
+  end
+
+  local clean_temperature = clamp(wet_steam.temperature - 5, 100, 500)
+  write_fluidbox(entity, 2, "fk-clean-steam", wet_steam.amount * 0.85, clean_temperature)
+  write_fluidbox(entity, 3, "fk-contaminated-condensate", wet_steam.amount * 0.15, clamp(clean_temperature - 80, 40, 120))
+end
+
+local function update_heat_transfer_entities(surface)
+  local heat_entities = surface.find_entities_filtered({
+    name = {"fk-steam-generator", "fk-moisture-separator"}
+  })
+
+  for _, entity in pairs(heat_entities) do
+    if entity.valid then
+      if entity.name == "fk-steam-generator" then
+        update_steam_generator_temperatures(entity)
+      elseif entity.name == "fk-moisture-separator" then
+        update_moisture_separator_temperatures(entity)
+      end
+    end
+  end
+end
+
 local function reactor_mode_label(mode)
   local labels = {
     offline = "ausgeschaltet",
@@ -824,8 +986,18 @@ local function update_reactor_state(entity, profile, ticks)
     set_entity_active(entity, true)
   end
 
-  reactor_state.core_temperature = 25 + (reactor_state.power_fraction or 0) * 305 + (reactor_state.decay_heat or 0) * 1.8
-  reactor_state.pressure = (profile.nominal_pressure or 0) * math.max(0.05, reactor_state.power_fraction or 0)
+  update_reactor_temperatures(entity, reactor_state)
+
+  local coolant_out_temperature = reactor_state.coolant_out_temperature or 25
+  local cooling_deficit = reactor_state.cooling_deficit or 0
+  reactor_state.core_temperature = math.max(
+    25 + (reactor_state.power_fraction or 0) * 95 + (reactor_state.decay_heat or 0) * 1.8,
+    coolant_out_temperature + 28 + cooling_deficit * 0.65
+  )
+  local pressure_temperature_factor = clamp((reactor_state.steam_temperature or coolant_out_temperature) / 300, 0.35, 1.45)
+  reactor_state.pressure = (profile.nominal_pressure or 0)
+    * math.max(0.05, reactor_state.power_fraction or 0)
+    * pressure_temperature_factor
   reactor_state.water_level = support_ready and 100 or (has_eccs and 45 or 15)
   reactor_state.containment_integrity = math.max(0, 100 - (reactor_state.damage or 0))
 
@@ -1336,6 +1508,13 @@ local function reactor_signal_values(reactor_state)
     containment_integrity = reactor_state.containment_integrity or 100,
     damage = reactor_state.damage or 0,
     burnup_ticks = reactor_state.burnup_ticks or 0,
+    coolant_in_temperature = reactor_state.coolant_in_temperature or 25,
+    coolant_out_temperature = reactor_state.coolant_out_temperature or 25,
+    secondary_in_temperature = reactor_state.secondary_in_temperature or 25,
+    steam_temperature = reactor_state.steam_temperature or 25,
+    coolant_flow = reactor_state.coolant_flow or 0,
+    heat_transfer = reactor_state.heat_transfer or 0,
+    cooling_deficit = reactor_state.cooling_deficit or 0,
     total_radiation = alpha + beta + gamma + neutron,
     mode_code = mode_codes[reactor_state.mode or "offline"] or 0,
     alpha_inventory = alpha,
@@ -1613,6 +1792,8 @@ local function update_reactors(ticks)
         spawn_particles_for(source, profile, source_state)
       end
     end
+
+    update_heat_transfer_entities(surface)
   end
 
   for key, reactor_state in pairs(storage.fk.reactors) do
@@ -1662,10 +1843,20 @@ local function print_selected_reactor_status(player)
   )
   player.print(
     string.format(
-      "Laufzeit=%.1fs | Abbrand=%.1fs | Nachwaerme=%.1f | fehlende Hilfssysteme=%s | A=%.1f B=%.1f G=%.1f N=%.1f",
+      "Laufzeit=%.1fs | Abbrand=%.1fs | Nachwaerme=%.1f | Kuehlmittel %.0f->%.0f C | Dampf %.0f C | Flow %.0f | Defizit %.0f",
       reactor_state.runtime_ticks / 60,
       (reactor_state.burnup_ticks or 0) / 60,
       reactor_state.decay_heat or 0,
+      reactor_state.coolant_in_temperature or 25,
+      reactor_state.coolant_out_temperature or 25,
+      reactor_state.steam_temperature or 25,
+      reactor_state.coolant_flow or 0,
+      reactor_state.cooling_deficit or 0
+    )
+  )
+  player.print(
+    string.format(
+      "Fehlende Hilfssysteme=%s | A=%.1f B=%.1f G=%.1f N=%.1f",
       join_names(reactor_state.missing_support),
       reactor_state.inventory.alpha or 0,
       reactor_state.inventory.beta or 0,
@@ -1692,7 +1883,7 @@ local function print_selected_interface_status(player)
   local interface_state = storage.fk.interfaces[reactor_key(selected)] or {}
   player.print(
     string.format(
-      "Interface gekoppelt mit %s #%s in %.1f Tiles | Zustand=%s | Leistung=%.0f%% | Signale=%s | Signal T/P/W/L/H/C/D/B/R/S/A/E/G/N",
+      "Interface gekoppelt mit %s #%s in %.1f Tiles | Zustand=%s | Leistung=%.0f%% | Signale=%s | Signal T/P/W/L/H/C/D/B/R/S/A/E/G/N/I/O/U/F/X",
       reactor.name,
       reactor.unit_number,
       range or 0,
@@ -1707,6 +1898,7 @@ local ui_label_names = {
   "fk_status_label",
   "fk_operation_label",
   "fk_cooling_label",
+  "fk_thermal_label",
   "fk_safety_label",
   "fk_radiation_label",
   "fk_interface_label"
@@ -1787,6 +1979,7 @@ local function update_player_reactor_ui(player)
       or "Waehle einen Reaktor oder ein Interface aus."
     frame.fk_operation_label.caption = "-"
     frame.fk_cooling_label.caption = "-"
+    frame.fk_thermal_label.caption = "-"
     frame.fk_safety_label.caption = "-"
     frame.fk_radiation_label.caption = "-"
     frame.fk_interface_label.caption = "UI: /fk-ui ausblenden"
@@ -1813,6 +2006,14 @@ local function update_player_reactor_ui(player)
     values.pressure,
     values.water_level,
     values.decay_heat
+  )
+  frame.fk_thermal_label.caption = string.format(
+    "Kuehlmittel %.0f->%.0f C | Dampf %.0f C | Flow %.0f | Defizit %.0f",
+    values.coolant_in_temperature,
+    values.coolant_out_temperature,
+    values.steam_temperature,
+    values.coolant_flow,
+    values.cooling_deficit
   )
   frame.fk_safety_label.caption = string.format(
     "Containment %.0f%% | Schaden %.1f | Fehlend: %s",
@@ -1997,6 +2198,19 @@ local function build_pipe_line(surface, from_x, to_x, y, force)
   return placed
 end
 
+local function build_vertical_pipe_line(surface, x, from_y, to_y, force)
+  local placed = 0
+  local step = from_y <= to_y and 1 or -1
+
+  for y = from_y, to_y, step do
+    if try_create(surface, "pipe", {x = x, y = y}, force) then
+      placed = placed + 1
+    end
+  end
+
+  return placed
+end
+
 local function draw_test_label(surface, position, text, color)
   rendering.draw_text({
     surface = surface,
@@ -2079,20 +2293,20 @@ local function build_dwr_test_block(surface, position, force)
   if reactor and reactor.valid then
     try_set_recipe(reactor, "fk-dwr-core-heating")
     try_insert_fuel(reactor, "fk-dwr-fuel-assembly", 1)
-    try_set_fluid(reactor, "fk-primary-water", 100, 25, 1)
+    try_set_fluid(reactor, "fk-primary-water", 100, 150, 1)
     try_set_fluid(reactor, "fk-borated-water", 50, 25, 2)
-    try_set_fluid(reactor, "fk-hot-primary-water", 100, 320, 3)
+    try_set_fluid(reactor, "fk-hot-primary-water", 100, 285, 3)
   end
 
   local steam_generator = try_create(surface, "fk-steam-generator", {x = position.x + 7, y = position.y}, force)
   try_set_recipe(steam_generator, "fk-dwr-steam-generation")
-  try_set_fluid(steam_generator, "fk-hot-primary-water", 100, 320, 1)
+  try_set_fluid(steam_generator, "fk-hot-primary-water", 100, 285, 1)
   try_set_fluid(steam_generator, "fk-feedwater", 100, 25, 2)
-  try_set_fluid(steam_generator, "fk-primary-water", 95, 290, 3)
-  try_set_fluid(steam_generator, "steam", 100, 315, 4)
+  try_set_fluid(steam_generator, "fk-primary-water", 95, 150, 3)
+  try_set_fluid(steam_generator, "steam", 100, 215, 4)
 
   local turbine = try_create(surface, "steam-turbine", {x = position.x + 14, y = position.y}, force, defines.direction.east)
-  try_set_fluid(turbine, "steam", 200, 315, 1)
+  try_set_fluid(turbine, "steam", 200, 215, 1)
 
   local pressurizer = try_create(surface, "fk-pressurizer", {x = position.x, y = position.y + 5}, force)
   try_set_recipe(pressurizer, "fk-dwr-primary-loop")
@@ -2107,6 +2321,8 @@ local function build_dwr_test_block(surface, position, force)
   build_pipe_line(surface, math.floor(position.x + 9), math.floor(position.x + 11), math.floor(position.y), force)
   build_pipe_line(surface, math.floor(position.x - 4), math.floor(position.x - 2), math.floor(position.y - 1), force)
   build_pipe_line(surface, math.floor(position.x - 4), math.floor(position.x - 2), math.floor(position.y + 1), force)
+  build_pipe_line(surface, math.floor(position.x - 2), math.floor(position.x + 7), math.floor(position.y + 2), force)
+  build_vertical_pipe_line(surface, math.floor(position.x - 2), math.floor(position.y - 1), math.floor(position.y + 2), force)
 
   local blue = {r = 0.2, g = 0.65, b = 1.0, a = 0.95}
   local grey = {r = 0.82, g = 0.82, b = 0.82, a = 0.95}
@@ -2122,14 +2338,21 @@ local function build_dwr_test_block(surface, position, force)
     surface,
     {x = position.x + 2, y = position.y},
     {x = position.x + 5, y = position.y},
-    "heisses Primaerwasser",
+    "Primaer raus dynamisch",
     blue
+  )
+  draw_test_path_label(
+    surface,
+    {x = position.x + 7, y = position.y + 2},
+    {x = position.x - 2, y = position.y + 2},
+    "Ruecklauf ca. 150 C",
+    cyan
   )
   draw_test_path_label(
     surface,
     {x = position.x + 9, y = position.y},
     {x = position.x + 11, y = position.y},
-    "sauberer Dampf",
+    "Dampf dynamisch",
     grey
   )
 
@@ -2150,16 +2373,16 @@ local function build_swr_test_block(surface, position, force)
     try_set_recipe(reactor, "fk-swr-core-steam")
     try_insert_fuel(reactor, "fk-swr-fuel-assembly", 1)
     try_set_fluid(reactor, "water", 100, 25, 1)
-    try_set_fluid(reactor, "fk-wet-radioactive-steam", 100, 285, 2)
+    try_set_fluid(reactor, "fk-wet-radioactive-steam", 100, 190, 2)
   end
 
   local turbine = try_create(surface, "fk-radioactive-steam-turbine", {x = position.x + 7, y = position.y}, force, defines.direction.east)
-  try_set_fluid(turbine, "fk-wet-radioactive-steam", 200, 285, 1)
+  try_set_fluid(turbine, "fk-wet-radioactive-steam", 200, 190, 1)
 
   local moisture_separator = try_create(surface, "fk-moisture-separator", {x = position.x + 7, y = position.y + 5}, force)
   try_set_recipe(moisture_separator, "fk-swr-steam-drying")
-  try_set_fluid(moisture_separator, "fk-wet-radioactive-steam", 100, 285, 1)
-  try_set_fluid(moisture_separator, "steam", 80, 285, 2)
+  try_set_fluid(moisture_separator, "fk-wet-radioactive-steam", 100, 190, 1)
+  try_set_fluid(moisture_separator, "steam", 80, 185, 2)
   try_set_fluid(moisture_separator, "fk-contaminated-condensate", 20, 80, 3)
 
   local suppression_pool = try_create(surface, "fk-suppression-pool", {x = position.x, y = position.y + 5}, force)
@@ -2188,7 +2411,7 @@ local function build_swr_test_block(surface, position, force)
     surface,
     {x = position.x + 2, y = position.y},
     {x = position.x + 4, y = position.y},
-    "radioaktiver Dampf",
+    "radioaktiver Dampf dynamisch",
     yellow_green
   )
 
