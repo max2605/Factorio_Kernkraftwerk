@@ -82,29 +82,36 @@ local severe_damage_threshold = 100
 
 local support_checks = {
   ["fk-dwr-coolant-loop"] = {
-    fluids = {["fk-borated-water"] = true, ["fk-primary-water"] = true}
+    fluids = {["fk-borated-water"] = true, ["fk-primary-water"] = true},
+    recipes = {["fk-dwr-primary-loop"] = true}
   },
   ["fk-swr-core-loop"] = {
-    fluids = {["fk-feedwater"] = true, ["fk-wet-radioactive-steam"] = true}
+    fluids = {["fk-feedwater"] = true, ["fk-wet-radioactive-steam"] = true},
+    recipes = {["fk-swr-steam-drying"] = true}
   },
   ["fk-steam-generator"] = {
-    fluids = {["fk-hot-primary-water"] = true, ["fk-primary-water"] = true, ["steam"] = true}
+    fluids = {["fk-hot-primary-water"] = true, ["fk-primary-water"] = true, ["steam"] = true},
+    recipes = {["fk-dwr-steam-generation"] = true}
   },
   ["fk-pressurizer"] = {
-    fluids = {["fk-borated-water"] = true, ["fk-primary-water"] = true}
+    fluids = {["fk-borated-water"] = true, ["fk-primary-water"] = true},
+    recipes = {["fk-dwr-primary-loop"] = true}
   },
   ["fk-moisture-separator"] = {
     fluids = {
       ["fk-wet-radioactive-steam"] = true,
       ["fk-clean-steam"] = true,
       ["fk-contaminated-condensate"] = true
-    }
+    },
+    recipes = {["fk-swr-steam-drying"] = true}
   },
   ["fk-suppression-pool"] = {
-    fluids = {["water"] = true, ["fk-feedwater"] = true, ["fk-contaminated-condensate"] = true}
+    fluids = {["water"] = true, ["fk-feedwater"] = true, ["fk-contaminated-condensate"] = true},
+    recipes = {["fk-condensate-cleanup"] = true}
   },
   ["fk-eccs-pump"] = {
-    fluids = {["fk-borated-water"] = true, ["fk-primary-water"] = true}
+    fluids = {["fk-borated-water"] = true, ["fk-primary-water"] = true},
+    recipes = {["fk-eccs-injection"] = true}
   }
 }
 
@@ -335,6 +342,8 @@ local function ensure_storage()
   storage.fk.particles = storage.fk.particles or {}
   storage.fk.pending_particles = storage.fk.pending_particles or {}
   storage.fk.ui_enabled = storage.fk.ui_enabled or {}
+  storage.fk.ui_last_selected = storage.fk.ui_last_selected or {}
+  storage.fk.test_fluid_sources = storage.fk.test_fluid_sources or {}
   if storage.fk.debug_particles == nil then
     storage.fk.debug_particles = false
   end
@@ -877,6 +886,38 @@ local function update_heat_transfer_entities(surface)
       end
     end
   end
+end
+
+local function register_test_fluid_source(entity, slot, fluid_name, amount, temperature)
+  if not entity or not entity.valid then
+    return
+  end
+
+  table.insert(storage.fk.test_fluid_sources, {
+    entity = entity,
+    slot = slot,
+    fluid_name = fluid_name,
+    amount = amount,
+    temperature = temperature
+  })
+  write_fluidbox(entity, slot, fluid_name, amount, temperature)
+end
+
+local function update_test_fluid_sources()
+  local next_sources = {}
+
+  for _, source in pairs(storage.fk.test_fluid_sources or {}) do
+    local entity = source.entity
+    if entity and entity.valid then
+      local current = read_fluidbox(entity, source.slot, source.fluid_name, source.temperature)
+      if current.amount < (source.amount or 0) * 0.65 or current.name ~= source.fluid_name then
+        write_fluidbox(entity, source.slot, source.fluid_name, source.amount, source.temperature)
+      end
+      table.insert(next_sources, source)
+    end
+  end
+
+  storage.fk.test_fluid_sources = next_sources
 end
 
 local function reactor_mode_label(mode)
@@ -1906,7 +1947,14 @@ local ui_label_names = {
 
 local function selected_reactor_for_ui(player)
   local selected = player.selected
+  if selected and selected.valid and (reactor_profiles[selected.name] or selected.name == "fk-reactor-interface") then
+    storage.fk.ui_last_selected[player.index] = selected
+  else
+    selected = storage.fk.ui_last_selected[player.index]
+  end
+
   if not selected or not selected.valid then
+    storage.fk.ui_last_selected[player.index] = nil
     return nil, nil, nil, nil
   end
 
@@ -2154,6 +2202,15 @@ local function try_insert_fuel(entity, fuel_name, count)
   end
 end
 
+local function try_insert_item(entity, item_name, count)
+  if entity and entity.valid and item_name then
+    local inventory = entity.get_inventory(defines.inventory.assembling_machine_input)
+    if inventory then
+      inventory.insert({name = item_name, count = count or 1})
+    end
+  end
+end
+
 local function try_set_fluid(entity, fluid_name, amount, temperature, slot)
   if not entity or not entity.valid or not fluid_name then
     return
@@ -2293,15 +2350,15 @@ local function build_dwr_test_block(surface, position, force)
   if reactor and reactor.valid then
     try_set_recipe(reactor, "fk-dwr-core-heating")
     try_insert_fuel(reactor, "fk-dwr-fuel-assembly", 1)
-    try_set_fluid(reactor, "fk-primary-water", 100, 150, 1)
-    try_set_fluid(reactor, "fk-borated-water", 50, 25, 2)
+    register_test_fluid_source(reactor, 1, "fk-primary-water", 200, 150)
+    register_test_fluid_source(reactor, 2, "fk-borated-water", 50, 25)
     try_set_fluid(reactor, "fk-hot-primary-water", 100, 285, 3)
   end
 
   local steam_generator = try_create(surface, "fk-steam-generator", {x = position.x + 7, y = position.y}, force)
   try_set_recipe(steam_generator, "fk-dwr-steam-generation")
   try_set_fluid(steam_generator, "fk-hot-primary-water", 100, 285, 1)
-  try_set_fluid(steam_generator, "fk-feedwater", 100, 25, 2)
+  register_test_fluid_source(steam_generator, 2, "fk-feedwater", 200, 25)
   try_set_fluid(steam_generator, "fk-primary-water", 95, 150, 3)
   try_set_fluid(steam_generator, "steam", 100, 215, 4)
 
@@ -2314,7 +2371,8 @@ local function build_dwr_test_block(surface, position, force)
 
   local eccs = try_create(surface, "fk-eccs-pump", {x = position.x - 5, y = position.y + 5}, force)
   try_set_recipe(eccs, "fk-eccs-injection")
-  try_set_fluid(eccs, "fk-borated-water", 100, 25, 1)
+  try_insert_item(eccs, "fk-boron-carbide", 10)
+  register_test_fluid_source(eccs, 1, "fk-borated-water", 100, 25)
 
   local interface = try_create(surface, "fk-reactor-interface", {x = position.x - 5, y = position.y}, force)
   build_pipe_line(surface, math.floor(position.x + 2), math.floor(position.x + 5), math.floor(position.y), force)
@@ -2372,7 +2430,7 @@ local function build_swr_test_block(surface, position, force)
   if reactor and reactor.valid then
     try_set_recipe(reactor, "fk-swr-core-steam")
     try_insert_fuel(reactor, "fk-swr-fuel-assembly", 1)
-    try_set_fluid(reactor, "water", 100, 25, 1)
+    register_test_fluid_source(reactor, 1, "water", 200, 25)
     try_set_fluid(reactor, "fk-wet-radioactive-steam", 100, 190, 2)
   end
 
@@ -2387,11 +2445,13 @@ local function build_swr_test_block(surface, position, force)
 
   local suppression_pool = try_create(surface, "fk-suppression-pool", {x = position.x, y = position.y + 5}, force)
   try_set_recipe(suppression_pool, "fk-condensate-cleanup")
-  try_set_fluid(suppression_pool, "water", 100, 25, 1)
+  try_insert_item(suppression_pool, "fk-boron-carbide", 10)
+  register_test_fluid_source(suppression_pool, 1, "fk-contaminated-condensate", 100, 80)
 
   local eccs = try_create(surface, "fk-eccs-pump", {x = position.x - 5, y = position.y + 5}, force)
   try_set_recipe(eccs, "fk-eccs-injection")
-  try_set_fluid(eccs, "fk-borated-water", 100, 25, 1)
+  try_insert_item(eccs, "fk-boron-carbide", 10)
+  register_test_fluid_source(eccs, 1, "fk-borated-water", 100, 25)
 
   local interface = try_create(surface, "fk-reactor-interface", {x = position.x - 5, y = position.y}, force)
   build_pipe_line(surface, math.floor(position.x + 2), math.floor(position.x + 4), math.floor(position.y), force)
@@ -2431,6 +2491,7 @@ local function build_test_arena(player)
     x = math.floor(player.position.x) + 10,
     y = math.floor(player.position.y)
   }
+  storage.fk.test_fluid_sources = {}
   local removed = clear_test_area(surface, base_position)
   local dwr_position = surface.find_non_colliding_position("fk-dwr-reactor", {x = base_position.x, y = base_position.y - 8}, 16, 1)
     or {x = base_position.x, y = base_position.y - 8}
@@ -2439,6 +2500,16 @@ local function build_test_arena(player)
 
   local dwr = build_dwr_test_block(surface, dwr_position, player.force)
   local swr = build_swr_test_block(surface, swr_position, player.force)
+  if dwr.reactor and dwr.reactor.valid then
+    local state = make_reactor_state(dwr.reactor)
+    state.current_fuel = current_fuel_name(dwr.reactor)
+    storage.fk.reactors[reactor_key(dwr.reactor)] = state
+  end
+  if swr.reactor and swr.reactor.valid then
+    local state = make_reactor_state(swr.reactor)
+    state.current_fuel = current_fuel_name(swr.reactor)
+    storage.fk.reactors[reactor_key(swr.reactor)] = state
+  end
   local power_count = build_test_power(surface, base_position, player.force)
   draw_test_label(surface, {x = base_position.x + 2, y = base_position.y + 24}, "Teststrom fuer beide Bloecke", {r = 0.4, g = 0.85, b = 1.0, a = 0.95})
 
@@ -2472,6 +2543,7 @@ end
 local function clear_test_particles(player)
   storage.fk.particles = {}
   storage.fk.pending_particles = {}
+  storage.fk.test_fluid_sources = {}
   rendering.clear("Factorio_Kernkraftwerk")
   player.print("Kernkraftwerk-Testsetup: Partikel und Debug-Renderings geloescht.")
 end
@@ -2649,6 +2721,7 @@ script.on_event(defines.events.on_tick, function(event)
   ensure_storage()
 
   if event.tick % state_interval == 0 then
+    update_test_fluid_sources()
     update_reactors(state_interval)
     update_lead_speed_penalty()
     update_reactor_ui()
