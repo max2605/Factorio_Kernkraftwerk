@@ -1831,6 +1831,37 @@ local function build_pipe_line(surface, from_x, to_x, y, force)
   return placed
 end
 
+local function draw_test_label(surface, position, text, color)
+  rendering.draw_text({
+    surface = surface,
+    target = {position = position},
+    text = text,
+    color = color or {r = 1, g = 1, b = 1, a = 1},
+    scale = 0.78,
+    alignment = "center",
+    vertical_alignment = "middle",
+    time_to_live = 60 * 60 * 30
+  })
+end
+
+local function draw_test_path_label(surface, from_position, to_position, text, color)
+  local center = {
+    x = (from_position.x + to_position.x) / 2,
+    y = (from_position.y + to_position.y) / 2 - 0.55
+  }
+
+  rendering.draw_line({
+    surface = surface,
+    from = from_position,
+    to = to_position,
+    color = color,
+    width = 3,
+    time_to_live = 60 * 60 * 30
+  })
+
+  draw_test_label(surface, center, text, color)
+end
+
 local function build_test_power(surface, position, force)
   local placed = 0
   local substation_positions = {
@@ -1892,6 +1923,31 @@ local function build_dwr_test_block(surface, position, force)
   build_pipe_line(surface, math.floor(position.x + 2), math.floor(position.x + 5), math.floor(position.y), force)
   build_pipe_line(surface, math.floor(position.x + 9), math.floor(position.x + 12), math.floor(position.y), force)
 
+  local blue = {r = 0.2, g = 0.65, b = 1.0, a = 0.95}
+  local grey = {r = 0.82, g = 0.82, b = 0.82, a = 0.95}
+  local cyan = {r = 0.4, g = 0.95, b = 1.0, a = 0.95}
+  draw_test_label(surface, {x = position.x + 7, y = position.y - 4.2}, "DWR: geschlossener Primaerkreis", cyan)
+  draw_test_label(surface, {x = position.x, y = position.y - 2.8}, "DWR Reaktor\nPrimaer/Bor rein\nheiss raus", blue)
+  draw_test_label(surface, {x = position.x + 7, y = position.y - 2.8}, "Dampferzeuger\ntrennt Kreise", blue)
+  draw_test_label(surface, {x = position.x + 14, y = position.y - 2.8}, "konventionelle\nDampfturbine", grey)
+  draw_test_label(surface, {x = position.x, y = position.y + 7.4}, "Druckhalter", blue)
+  draw_test_label(surface, {x = position.x - 5, y = position.y + 7.4}, "ECCS\nBorwasser", cyan)
+  draw_test_label(surface, {x = position.x - 5, y = position.y - 1.8}, "Circuit\nInterface", cyan)
+  draw_test_path_label(
+    surface,
+    {x = position.x + 2, y = position.y},
+    {x = position.x + 5, y = position.y},
+    "heisses Primaerwasser",
+    blue
+  )
+  draw_test_path_label(
+    surface,
+    {x = position.x + 9, y = position.y},
+    {x = position.x + 12, y = position.y},
+    "sauberer Dampf",
+    grey
+  )
+
   return {
     reactor = reactor,
     steam_generator = steam_generator,
@@ -1932,6 +1988,24 @@ local function build_swr_test_block(surface, position, force)
   local interface = try_create(surface, "fk-reactor-interface", {x = position.x - 5, y = position.y}, force)
   build_pipe_line(surface, math.floor(position.x + 2), math.floor(position.x + 5), math.floor(position.y), force)
 
+  local yellow_green = {r = 0.78, g = 1.0, b = 0.22, a = 0.95}
+  local water = {r = 0.18, g = 0.74, b = 1.0, a = 0.95}
+  local orange = {r = 1.0, g = 0.55, b = 0.08, a = 0.95}
+  draw_test_label(surface, {x = position.x + 6, y = position.y - 4.2}, "SWR: direkter Dampfpfad", yellow_green)
+  draw_test_label(surface, {x = position.x, y = position.y - 2.8}, "SWR Reaktor\nWasser rein\nradioaktiver Dampf raus", yellow_green)
+  draw_test_label(surface, {x = position.x + 7, y = position.y - 2.8}, "radioaktive\nSWR-Turbine", orange)
+  draw_test_label(surface, {x = position.x + 7, y = position.y + 7.4}, "Feuchteabscheider\nKontrollbereich", yellow_green)
+  draw_test_label(surface, {x = position.x, y = position.y + 7.4}, "Suppressionspool", water)
+  draw_test_label(surface, {x = position.x - 5, y = position.y + 7.4}, "ECCS", water)
+  draw_test_label(surface, {x = position.x - 5, y = position.y - 1.8}, "Circuit\nInterface", water)
+  draw_test_path_label(
+    surface,
+    {x = position.x + 2, y = position.y},
+    {x = position.x + 5, y = position.y},
+    "radioaktiver Dampf",
+    yellow_green
+  )
+
   return {
     reactor = reactor,
     turbine = turbine,
@@ -1956,6 +2030,7 @@ local function build_test_arena(player)
   local dwr = build_dwr_test_block(surface, dwr_position, player.force)
   local swr = build_swr_test_block(surface, swr_position, player.force)
   local power_count = build_test_power(surface, base_position, player.force)
+  draw_test_label(surface, {x = base_position.x + 2, y = base_position.y + 24}, "Teststrom fuer beide Bloecke", {r = 0.4, g = 0.85, b = 1.0, a = 0.95})
 
   local wall_y = math.floor((dwr_position.y + swr_position.y) / 2)
   local wall_x = math.floor(base_position.x + 20)
