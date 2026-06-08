@@ -14,6 +14,7 @@ Initialer Factorio-2.0-Mod fuer Wasserreaktoren und Strahlung.
 - Waste-Back-End: Abklingbecken, CASTOR-Beladung, Trockenlager, Wiederaufarbeitung, HLW/ILW und MOX
 - Reaktorzustaende: ausgeschaltet, Start-up, kritisch/stabil, SCRAM, Nachzerfallswaerme und beschaedigt
 - Reaktor-Circuit-Interface (`fk-reactor-interface`) gibt Statussignale des naechsten Reaktors aus
+- Reaktorstatus-UI per `/fk-ui` fuer ausgewaehlte Reaktoren oder Interfaces
 - Strahlungsarten: Alpha, Beta, Gamma und Neutronen
 - Mauern reduzieren Strahlung entlang der Linie zwischen Reaktor und Spieler
 - Bleischutzmodule reduzieren Gamma-Schaden, kosten aber Laufgeschwindigkeit
@@ -39,6 +40,7 @@ Initialer Factorio-2.0-Mod fuer Wasserreaktoren und Strahlung.
 - `/fk-reactor-start` hebt SCRAM fuer den ausgewaehlten Reaktor auf.
 - `/fk-reactor-power 0..100` setzt das Leistungsziel des ausgewaehlten Reaktors.
 - `/fk-interface-status` zeigt die Kopplung des ausgewaehlten Reaktor-Circuit-Interface.
+- `/fk-ui` schaltet eine kleine Ingame-Statusanzeige fuer den ausgewaehlten Reaktor oder das ausgewaehlte Interface um.
 - `/kk-test` gibt Testitems, setzt Cheatmode, erforscht Technologien und schaltet Partikeldebug ein.
 - `/kk-test arena` baut ein beschriftetes Testfeld mit betriebsbereitem DWR-Block oben, betriebsbereitem SWR-Block unten, Interfaces, Teststrom, Dampferzeuger/Turbine und Abschirmwaenden.
 - `/kk-test clear` loescht simulierte Partikel und Debug-Renderings.
@@ -87,6 +89,10 @@ Ein `fk-reactor-interface` koppelt sich an den naechsten SWR/DWR im Umkreis von 
 - `R`: Gesamt-Strahlungsinventar
 - `S`: Zustandscode, 0 offline, 1 Start-up, 2 kritisch, 3 SCRAM, 4 Nachwaerme, 5 beschaedigt
 - `A`, `E`, `G`, `N`: Alpha-, Beta-, Gamma- und Neutroneninventar
+
+## Ingame-UI
+
+`/fk-ui` zeigt ein kompaktes Statuspanel oben im Spiel. Wenn ein Reaktor ausgewaehlt ist, zeigt es dessen Zustand direkt. Wenn ein `fk-reactor-interface` ausgewaehlt ist, zeigt es den gekoppelten Reaktor im Umkreis. Aktuell ist die UI nur lesend: Leistung, Leistungsziel, Temperatur, Druck, Wasserstand, Nachwaerme, Containment, Schaden, fehlende Hilfssysteme und Strahlungsinventar. Steuerbefehle per UI oder Circuit-Eingang kommen im naechsten Schritt.
 
 ## Materialtreffer
 

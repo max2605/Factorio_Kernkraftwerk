@@ -172,7 +172,7 @@ data:extend({
   make_fuel_assembly(
     "fk-swr-fuel-assembly",
     "n[fk-fuel-cycle]-h[fk-swr-fuel-assembly]",
-    "__Factorio_Kernkraftwerk__/graphics/icons/rbmk-reactor.png",
+    "__Factorio_Kernkraftwerk__/graphics/icons/swr-reactor.png",
     "14GJ"
   ),
   make_material_item(

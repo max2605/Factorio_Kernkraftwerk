@@ -329,6 +329,7 @@ local function ensure_storage()
   storage.fk.interfaces = storage.fk.interfaces or {}
   storage.fk.particles = storage.fk.particles or {}
   storage.fk.pending_particles = storage.fk.pending_particles or {}
+  storage.fk.ui_enabled = storage.fk.ui_enabled or {}
   if storage.fk.debug_particles == nil then
     storage.fk.debug_particles = false
   end
@@ -1702,6 +1703,142 @@ local function print_selected_interface_status(player)
   )
 end
 
+local ui_label_names = {
+  "fk_status_label",
+  "fk_operation_label",
+  "fk_cooling_label",
+  "fk_safety_label",
+  "fk_radiation_label",
+  "fk_interface_label"
+}
+
+local function selected_reactor_for_ui(player)
+  local selected = player.selected
+  if not selected or not selected.valid then
+    return nil, nil, nil, nil
+  end
+
+  if reactor_profiles[selected.name] then
+    local state = storage.fk.reactors[reactor_key(selected)] or make_reactor_state(selected)
+    return selected, state, "Reaktor", 0
+  end
+
+  if selected.name == "fk-reactor-interface" then
+    local reactor, range = nearest_reactor_for_interface(selected)
+    if reactor then
+      local state = storage.fk.reactors[reactor_key(reactor)] or make_reactor_state(reactor)
+      return reactor, state, "Interface", range
+    end
+
+    return nil, nil, "Interface", nil
+  end
+
+  return nil, nil, nil, nil
+end
+
+local function reactor_ui_frame(player)
+  local frame = player.gui.top.fk_reactor_status_frame
+  if frame and frame.valid then
+    for _, label_name in ipairs(ui_label_names) do
+      if not frame[label_name] then
+        frame.add({type = "label", name = label_name, caption = "-"})
+      end
+    end
+
+    return frame
+  end
+
+  frame = player.gui.top.add({
+    type = "frame",
+    name = "fk_reactor_status_frame",
+    caption = "Kernkraftwerk",
+    direction = "vertical"
+  })
+
+  for _, label_name in ipairs(ui_label_names) do
+    frame.add({type = "label", name = label_name, caption = "-"})
+  end
+
+  return frame
+end
+
+local function destroy_reactor_ui(player)
+  local frame = player.gui.top.fk_reactor_status_frame
+  if frame and frame.valid then
+    frame.destroy()
+  end
+end
+
+local function update_player_reactor_ui(player)
+  if not player or not player.valid then
+    return
+  end
+
+  if not storage.fk.ui_enabled[player.index] then
+    destroy_reactor_ui(player)
+    return
+  end
+
+  local frame = reactor_ui_frame(player)
+  local reactor, state, source, range = selected_reactor_for_ui(player)
+  if not reactor or not state then
+    frame.fk_status_label.caption = source == "Interface"
+      and "Interface: kein Reaktor im Kopplungsradius"
+      or "Waehle einen Reaktor oder ein Interface aus."
+    frame.fk_operation_label.caption = "-"
+    frame.fk_cooling_label.caption = "-"
+    frame.fk_safety_label.caption = "-"
+    frame.fk_radiation_label.caption = "-"
+    frame.fk_interface_label.caption = "UI: /fk-ui ausblenden"
+    return
+  end
+
+  local values = reactor_signal_values(state)
+  frame.fk_status_label.caption = string.format(
+    "%s #%s | %s",
+    reactor.name,
+    reactor.unit_number,
+    reactor_mode_label(state.mode or "offline")
+  )
+  frame.fk_operation_label.caption = string.format(
+    "Leistung %.0f%% / Ziel %.0f%% | Laufzeit %.0fs | Abbrand %.0fs",
+    (state.power_fraction or 0) * 100,
+    (state.power_target or 0) * 100,
+    (state.runtime_ticks or 0) / 60,
+    (state.burnup_ticks or 0) / 60
+  )
+  frame.fk_cooling_label.caption = string.format(
+    "Temp %.0f C | Druck %.1f bar | Wasser %.0f%% | Nachwaerme %.1f",
+    values.core_temperature,
+    values.pressure,
+    values.water_level,
+    values.decay_heat
+  )
+  frame.fk_safety_label.caption = string.format(
+    "Containment %.0f%% | Schaden %.1f | Fehlend: %s",
+    values.containment_integrity,
+    values.damage,
+    join_names(state.missing_support)
+  )
+  frame.fk_radiation_label.caption = string.format(
+    "Strahlung R %.1f | A %.1f B %.1f G %.1f N %.1f",
+    values.total_radiation,
+    values.alpha_inventory,
+    values.beta_inventory,
+    values.gamma_inventory,
+    values.neutron_inventory
+  )
+  frame.fk_interface_label.caption = source == "Interface"
+    and string.format("Quelle: Interface, Abstand %.1f Tiles", range or 0)
+    or "Quelle: direkt ausgewaehlter Reaktor"
+end
+
+local function update_reactor_ui()
+  for _, player in pairs(game.connected_players) do
+    update_player_reactor_ui(player)
+  end
+end
+
 local test_items = {
   {name = "fk-swr-reactor", count = 2},
   {name = "fk-dwr-reactor", count = 2},
@@ -1748,6 +1885,8 @@ local function give_test_items(player)
   end
 
   storage.fk.debug_particles = true
+  storage.fk.ui_enabled[player.index] = true
+  update_player_reactor_ui(player)
   player.print("Kernkraftwerk-Testsetup: Items erhalten, Cheatmode aktiv, Technologien erforscht, Partikeldebug AN.")
 end
 
@@ -2213,6 +2352,22 @@ local function run_reactor_power_command(command)
   end
 end
 
+local function run_reactor_ui_command(command)
+  ensure_storage()
+  if not command.player_index then
+    return
+  end
+
+  local player = game.get_player(command.player_index)
+  if not player then
+    return
+  end
+
+  storage.fk.ui_enabled[player.index] = not storage.fk.ui_enabled[player.index]
+  update_player_reactor_ui(player)
+  player.print("Kernkraftwerk-UI: " .. (storage.fk.ui_enabled[player.index] and "AN" or "AUS"))
+end
+
 script.on_init(function()
   ensure_storage()
 end)
@@ -2265,6 +2420,7 @@ commands.add_command("fk-test", "Alias fuer `/kk-test`.", run_kk_test_command)
 commands.add_command("fk-reactor-scram", "SCRAM fuer den ausgewaehlten Kernkraftwerk-Reaktor setzen.", run_reactor_scram_command)
 commands.add_command("fk-reactor-start", "SCRAM fuer den ausgewaehlten Kernkraftwerk-Reaktor aufheben.", run_reactor_start_command)
 commands.add_command("fk-reactor-power", "Leistungsziel fuer den ausgewaehlten Reaktor setzen: `/fk-reactor-power 0..100`.", run_reactor_power_command)
+commands.add_command("fk-ui", "Schaltet die Kernkraftwerk-Reaktorstatus-UI fuer den Spieler um.", run_reactor_ui_command)
 
 script.on_event(defines.events.on_tick, function(event)
   ensure_storage()
@@ -2272,6 +2428,7 @@ script.on_event(defines.events.on_tick, function(event)
   if event.tick % state_interval == 0 then
     update_reactors(state_interval)
     update_lead_speed_penalty()
+    update_reactor_ui()
   end
 
   if event.tick % particle_interval == 0 then

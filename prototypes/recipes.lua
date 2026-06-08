@@ -390,7 +390,8 @@ data:extend({
   {
     type = "recipe",
     name = "fk-dwr-core-heating",
-    icon = "__base__/graphics/icons/nuclear-reactor.png",
+    icon = "__Factorio_Kernkraftwerk__/graphics/icons/dwr-reactor.png",
+    icon_size = 64,
     category = "fk-dwr-reactor-core",
     enabled = false,
     energy_required = 2,
@@ -421,7 +422,8 @@ data:extend({
   {
     type = "recipe",
     name = "fk-swr-core-steam",
-    icon = "__base__/graphics/icons/fluid/steam.png",
+    icon = "__Factorio_Kernkraftwerk__/graphics/icons/swr-reactor.png",
+    icon_size = 64,
     category = "fk-swr-reactor-core",
     enabled = false,
     energy_required = 2,
