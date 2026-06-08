@@ -4,6 +4,14 @@ data:extend({
     name = "fk-nuclear-operation"
   },
   {
+    type = "recipe-category",
+    name = "fk-dwr-reactor-core"
+  },
+  {
+    type = "recipe-category",
+    name = "fk-swr-reactor-core"
+  },
+  {
     type = "recipe",
     name = "fk-distilled-water",
     category = "chemistry",
@@ -224,6 +232,20 @@ data:extend({
   },
   {
     type = "recipe",
+    name = "fk-radioactive-steam-turbine",
+    enabled = false,
+    energy_required = 8,
+    ingredients = {
+      {type = "item", name = "steam-turbine", amount = 1},
+      {type = "item", name = "fk-lead-plate", amount = 30},
+      {type = "item", name = "fk-reactor-control-unit", amount = 2}
+    },
+    results = {
+      {type = "item", name = "fk-radioactive-steam-turbine", amount = 1}
+    }
+  },
+  {
+    type = "recipe",
     name = "fk-swr-core-loop",
     enabled = false,
     energy_required = 7,
@@ -354,7 +376,7 @@ data:extend({
     type = "recipe",
     name = "fk-dwr-primary-loop",
     icon = "__base__/graphics/icons/fluid/water.png",
-    category = "fk-nuclear-operation",
+    category = "chemistry",
     enabled = false,
     energy_required = 3,
     ingredients = {
@@ -367,29 +389,44 @@ data:extend({
   },
   {
     type = "recipe",
+    name = "fk-dwr-core-heating",
+    icon = "__base__/graphics/icons/nuclear-reactor.png",
+    category = "fk-dwr-reactor-core",
+    enabled = false,
+    energy_required = 2,
+    ingredients = {
+      {type = "fluid", name = "fk-primary-water", amount = 100},
+      {type = "fluid", name = "fk-borated-water", amount = 5}
+    },
+    results = {
+      {type = "fluid", name = "fk-hot-primary-water", amount = 100, temperature = 320}
+    }
+  },
+  {
+    type = "recipe",
     name = "fk-dwr-steam-generation",
     icon = "__base__/graphics/icons/fluid/steam.png",
     category = "fk-nuclear-operation",
     enabled = false,
     energy_required = 2,
     ingredients = {
-      {type = "fluid", name = "fk-primary-water", amount = 50},
+      {type = "fluid", name = "fk-hot-primary-water", amount = 100},
       {type = "fluid", name = "fk-feedwater", amount = 100}
     },
     results = {
-      {type = "fluid", name = "fk-secondary-water", amount = 50},
-      {type = "fluid", name = "fk-clean-steam", amount = 100, temperature = 315}
+      {type = "fluid", name = "fk-primary-water", amount = 95},
+      {type = "fluid", name = "steam", amount = 100, temperature = 315}
     }
   },
   {
     type = "recipe",
     name = "fk-swr-core-steam",
     icon = "__base__/graphics/icons/fluid/steam.png",
-    category = "fk-nuclear-operation",
+    category = "fk-swr-reactor-core",
     enabled = false,
     energy_required = 2,
     ingredients = {
-      {type = "fluid", name = "fk-feedwater", amount = 100}
+      {type = "fluid", name = "water", amount = 100}
     },
     results = {
       {type = "fluid", name = "fk-wet-radioactive-steam", amount = 100, temperature = 285}

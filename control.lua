@@ -11,8 +11,6 @@ local reactor_profiles = {
       ["uranium-fuel-cell"] = true
     },
     required_support = {
-      ["fk-swr-core-loop"] = 1,
-      ["fk-moisture-separator"] = 1,
       ["fk-suppression-pool"] = 1
     },
     emissions = {
@@ -34,7 +32,6 @@ local reactor_profiles = {
       ["uranium-fuel-cell"] = true
     },
     required_support = {
-      ["fk-dwr-coolant-loop"] = 1,
       ["fk-steam-generator"] = 1,
       ["fk-pressurizer"] = 1
     },
@@ -71,6 +68,12 @@ local radiation_source_profiles = {
     activation_rate = 0.90,
     source_level = 0.55,
     emissions = {alpha = 0.28, beta = 0.70, gamma = 1.30, neutron = 0.24}
+  },
+  ["fk-radioactive-steam-turbine"] = {
+    radius = 22,
+    activation_rate = 0.80,
+    source_level = 0.34,
+    emissions = {alpha = 0.06, beta = 0.35, gamma = 1.05, neutron = 0.16}
   }
 }
 
@@ -85,7 +88,7 @@ local support_checks = {
     fluids = {["fk-feedwater"] = true, ["fk-wet-radioactive-steam"] = true}
   },
   ["fk-steam-generator"] = {
-    fluids = {["fk-primary-water"] = true, ["fk-secondary-water"] = true, ["fk-clean-steam"] = true}
+    fluids = {["fk-hot-primary-water"] = true, ["fk-primary-water"] = true, ["steam"] = true}
   },
   ["fk-pressurizer"] = {
     fluids = {["fk-borated-water"] = true, ["fk-primary-water"] = true}
@@ -1597,7 +1600,8 @@ local function update_reactors(ticks)
         "fk-spent-fuel-pool",
         "fk-cask-loading-station",
         "fk-dry-cask-storage",
-        "fk-hot-cell"
+        "fk-hot-cell",
+        "fk-radioactive-steam-turbine"
       }
     })
     for _, source in pairs(sources) do
@@ -1704,6 +1708,7 @@ local test_items = {
   {name = "fk-reactor-interface", count = 4},
   {name = "fk-dwr-coolant-loop", count = 4},
   {name = "fk-swr-core-loop", count = 4},
+  {name = "fk-radioactive-steam-turbine", count = 4},
   {name = "uranium-fuel-cell", count = 50},
   {name = "fk-dwr-fuel-assembly", count = 20},
   {name = "fk-swr-fuel-assembly", count = 20},
@@ -1770,7 +1775,7 @@ local function try_set_recipe(entity, recipe)
   end
 end
 
-local function try_set_fluid(entity, fluid_name, amount, temperature)
+local function try_set_fluid(entity, fluid_name, amount, temperature, slot)
   if not entity or not entity.valid or not fluid_name then
     return
   end
@@ -1778,6 +1783,15 @@ local function try_set_fluid(entity, fluid_name, amount, temperature)
   pcall(function()
     local fluidbox = entity.fluidbox
     if not fluidbox then
+      return
+    end
+
+    if slot then
+      fluidbox[slot] = {
+        name = fluid_name,
+        amount = amount or 100,
+        temperature = temperature or 25
+      }
       return
     end
 
@@ -1802,6 +1816,9 @@ local function build_test_arena(player)
   local reactor = try_create(surface, "fk-dwr-reactor", reactor_position, player.force)
 
   if reactor and reactor.valid then
+    try_set_recipe(reactor, "fk-dwr-core-heating")
+    try_set_fluid(reactor, "fk-primary-water", 100, 25, 1)
+    try_set_fluid(reactor, "fk-borated-water", 50, 25, 2)
     local fuel_inventory = reactor.get_fuel_inventory()
     if fuel_inventory then
       fuel_inventory.insert({name = "fk-dwr-fuel-assembly", count = 1})
@@ -1810,7 +1827,7 @@ local function build_test_arena(player)
 
   local support_setups = {
     {name = "fk-dwr-coolant-loop", recipe = "fk-dwr-primary-loop", fluid = "fk-borated-water"},
-    {name = "fk-steam-generator", recipe = "fk-dwr-steam-generation", fluid = "fk-primary-water"},
+    {name = "fk-steam-generator", recipe = "fk-dwr-steam-generation", fluid = "fk-hot-primary-water"},
     {name = "fk-pressurizer", recipe = "fk-dwr-primary-loop", fluid = "fk-primary-water"},
     {name = "fk-eccs-pump", recipe = "fk-eccs-injection", fluid = "fk-borated-water"},
     {name = "fk-spent-fuel-pool", recipe = "fk-spent-fuel-cooling"},

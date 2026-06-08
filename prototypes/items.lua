@@ -88,6 +88,13 @@ data:extend({
     "__base__/graphics/icons/nuclear-reactor.png"
   ),
   make_placeable_item(
+    "fk-radioactive-steam-turbine",
+    "energy",
+    "f[nuclear-energy]-d[fk-radioactive-steam-turbine]",
+    "__base__/graphics/icons/steam-turbine.png",
+    10
+  ),
+  make_placeable_item(
     "fk-reactor-interface",
     "circuit-network",
     "b[combinators]-d[fk-reactor-interface]",

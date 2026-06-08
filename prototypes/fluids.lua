@@ -73,6 +73,18 @@ data:extend({
   },
   {
     type = "fluid",
+    name = "fk-hot-primary-water",
+    default_temperature = 300,
+    max_temperature = 350,
+    heat_capacity = "0.26kJ",
+    base_color = {0.08, 0.36, 0.72},
+    flow_color = {0.35, 0.74, 1.0},
+    icon = "__base__/graphics/icons/fluid/water.png",
+    subgroup = "fluid",
+    order = "a[fluid]-b[reactor]-b1[fk-hot-primary-water]"
+  },
+  {
+    type = "fluid",
     name = "fk-clean-steam",
     default_temperature = 165,
     max_temperature = 500,

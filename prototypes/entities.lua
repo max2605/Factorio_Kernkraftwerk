@@ -1,5 +1,5 @@
-local function make_reactor(name, localised_name, consumption, max_temperature, order, icon)
-  local reactor = table.deepcopy(data.raw.reactor["nuclear-reactor"])
+local function make_pipeable_reactor(name, localised_name, order, icon, categories, fluid_boxes)
+  local reactor = table.deepcopy(data.raw["assembling-machine"]["chemical-plant"])
   reactor.name = name
   reactor.localised_name = localised_name
   reactor.icon = icon
@@ -7,17 +7,46 @@ local function make_reactor(name, localised_name, consumption, max_temperature, 
     mining_time = 1,
     result = name
   }
-  reactor.consumption = consumption
   reactor.max_health = 650
-  reactor.heating_radius = 4
-  reactor.energy_source.fuel_category = nil
-  reactor.energy_source.fuel_categories = {"nuclear"}
-  reactor.energy_source.effectivity = 1
-  reactor.heat_buffer.max_temperature = max_temperature
-  reactor.heat_buffer.specific_heat = "12MJ"
-  reactor.neighbour_bonus = 0.35
+  reactor.crafting_categories = categories
+  reactor.crafting_speed = 1
+  reactor.energy_usage = "20MW"
+  reactor.energy_source = {
+    type = "burner",
+    fuel_categories = {"nuclear"},
+    effectivity = 1,
+    fuel_inventory_size = 1,
+    burnt_inventory_size = 1,
+    emissions_per_minute = {pollution = 0}
+  }
+  reactor.fluid_boxes = fluid_boxes
+  reactor.fluid_boxes_off_when_no_fluid_recipe = false
+  reactor.module_slots = 0
+  reactor.allowed_effects = {}
   reactor.order = order
   return reactor
+end
+
+local function reactor_input_box(position, direction, filter)
+  return {
+    production_type = "input",
+    volume = 200,
+    filter = filter,
+    pipe_connections = {
+      {flow_direction = "input", direction = direction, position = position}
+    }
+  }
+end
+
+local function reactor_output_box(position, direction, filter)
+  return {
+    production_type = "output",
+    volume = 200,
+    filter = filter,
+    pipe_connections = {
+      {flow_direction = "output", direction = direction, position = position}
+    }
+  }
 end
 
 local function make_wall(name, localised_name, max_health, mining_time, result, map_color, resistances)
@@ -67,23 +96,47 @@ local function make_reactor_interface()
   return interface
 end
 
+local function make_radioactive_steam_turbine()
+  local turbine = table.deepcopy(data.raw.generator["steam-turbine"])
+  turbine.name = "fk-radioactive-steam-turbine"
+  turbine.localised_name = {"entity-name.fk-radioactive-steam-turbine"}
+  turbine.icon = "__base__/graphics/icons/steam-turbine.png"
+  turbine.minable = {
+    mining_time = 0.4,
+    result = "fk-radioactive-steam-turbine"
+  }
+  turbine.max_health = 400
+  turbine.fluid_box.filter = "fk-wet-radioactive-steam"
+  turbine.maximum_temperature = 500
+  turbine.order = "f[nuclear-energy]-d[fk-radioactive-steam-turbine]"
+  return turbine
+end
+
 data:extend({
-  make_reactor(
+  make_pipeable_reactor(
     "fk-swr-reactor",
     {"entity-name.fk-swr-reactor"},
-    "60MW",
-    900,
     "f[nuclear-energy]-a[fk-swr-reactor]",
-    "__Factorio_Kernkraftwerk__/graphics/icons/rbmk-reactor.png"
+    "__Factorio_Kernkraftwerk__/graphics/icons/rbmk-reactor.png",
+    {"fk-swr-reactor-core"},
+    {
+      reactor_input_box({-1, 0}, defines.direction.west, "water"),
+      reactor_output_box({1, 0}, defines.direction.east, "fk-wet-radioactive-steam")
+    }
   ),
-  make_reactor(
+  make_pipeable_reactor(
     "fk-dwr-reactor",
     {"entity-name.fk-dwr-reactor"},
-    "120MW",
-    1050,
     "f[nuclear-energy]-b[fk-dwr-reactor]",
-    "__base__/graphics/icons/nuclear-reactor.png"
+    "__base__/graphics/icons/nuclear-reactor.png",
+    {"fk-dwr-reactor-core"},
+    {
+      reactor_input_box({-1, -0.5}, defines.direction.west, "fk-primary-water"),
+      reactor_input_box({-1, 0.5}, defines.direction.west, "fk-borated-water"),
+      reactor_output_box({1, 0}, defines.direction.east, "fk-hot-primary-water")
+    }
   ),
+  make_radioactive_steam_turbine(),
   make_reactor_interface(),
   make_nuclear_machine(
     "fk-dwr-coolant-loop",
