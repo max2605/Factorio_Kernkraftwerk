@@ -40,7 +40,7 @@ Initialer Factorio-2.0-Mod fuer Wasserreaktoren und Strahlung.
 - `/fk-reactor-power 0..100` setzt das Leistungsziel des ausgewaehlten Reaktors.
 - `/fk-interface-status` zeigt die Kopplung des ausgewaehlten Reaktor-Circuit-Interface.
 - `/kk-test` gibt Testitems, setzt Cheatmode, erforscht Technologien und schaltet Partikeldebug ein.
-- `/kk-test arena` baut ein kleines Testfeld mit befeuertem DWR, Hilfssystemen, Waste-Quelle, Steinmauer, Bleiwand und bleiverstaerkter Betonwand.
+- `/kk-test arena` baut ein Testfeld mit betriebsbereitem DWR-Block oben, betriebsbereitem SWR-Block unten, Interfaces, Teststrom, Dampferzeuger/Turbine und Abschirmwaenden.
 - `/kk-test clear` loescht simulierte Partikel und Debug-Renderings.
 - `/fk-test` ist ein Alias fuer `/kk-test`.
 

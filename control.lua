@@ -1725,6 +1725,9 @@ local test_items = {
   {name = "fk-cooled-spent-fuel-assembly", count = 10},
   {name = "fk-empty-cask", count = 10},
   {name = "fk-loaded-cask", count = 10},
+  {name = "pipe", count = 200},
+  {name = "substation", count = 20},
+  {name = "solar-panel", count = 80},
   {name = "stone-wall", count = 200},
   {name = "fk-lead-wall", count = 200},
   {name = "fk-lead-reinforced-concrete-wall", count = 200},
@@ -1775,6 +1778,15 @@ local function try_set_recipe(entity, recipe)
   end
 end
 
+local function try_insert_fuel(entity, fuel_name, count)
+  if entity and entity.valid and fuel_name then
+    local fuel_inventory = entity.get_fuel_inventory()
+    if fuel_inventory then
+      fuel_inventory.insert({name = fuel_name, count = count or 1})
+    end
+  end
+end
+
 local function try_set_fluid(entity, fluid_name, amount, temperature, slot)
   if not entity or not entity.valid or not fluid_name then
     return
@@ -1806,47 +1818,153 @@ local function try_set_fluid(entity, fluid_name, amount, temperature, slot)
   end)
 end
 
-local function build_test_arena(player)
-  local surface = player.surface
-  local base_position = {
-    x = math.floor(player.position.x) + 8,
-    y = math.floor(player.position.y)
-  }
-  local reactor_position = surface.find_non_colliding_position("fk-dwr-reactor", base_position, 12, 1) or base_position
-  local reactor = try_create(surface, "fk-dwr-reactor", reactor_position, player.force)
+local function build_pipe_line(surface, from_x, to_x, y, force)
+  local placed = 0
+  local step = from_x <= to_x and 1 or -1
 
-  if reactor and reactor.valid then
-    try_set_recipe(reactor, "fk-dwr-core-heating")
-    try_set_fluid(reactor, "fk-primary-water", 100, 25, 1)
-    try_set_fluid(reactor, "fk-borated-water", 50, 25, 2)
-    local fuel_inventory = reactor.get_fuel_inventory()
-    if fuel_inventory then
-      fuel_inventory.insert({name = "fk-dwr-fuel-assembly", count = 1})
+  for x = from_x, to_x, step do
+    if try_create(surface, "pipe", {x = x, y = y}, force) then
+      placed = placed + 1
     end
   end
 
-  local support_setups = {
-    {name = "fk-dwr-coolant-loop", recipe = "fk-dwr-primary-loop", fluid = "fk-borated-water"},
-    {name = "fk-steam-generator", recipe = "fk-dwr-steam-generation", fluid = "fk-hot-primary-water"},
-    {name = "fk-pressurizer", recipe = "fk-dwr-primary-loop", fluid = "fk-primary-water"},
-    {name = "fk-eccs-pump", recipe = "fk-eccs-injection", fluid = "fk-borated-water"},
-    {name = "fk-spent-fuel-pool", recipe = "fk-spent-fuel-cooling"},
-    {name = "fk-dry-cask-storage", recipe = "fk-dry-cask-store"},
-    {name = "fk-reactor-interface"}
+  return placed
+end
+
+local function build_test_power(surface, position, force)
+  local placed = 0
+  local substation_positions = {
+    {x = position.x - 5, y = position.y - 7},
+    {x = position.x + 8, y = position.y - 7},
+    {x = position.x - 5, y = position.y + 15},
+    {x = position.x + 8, y = position.y + 15}
   }
-  for index, setup in ipairs(support_setups) do
-    local support = try_create(surface, setup.name, {x = reactor_position.x - 8 + index * 2, y = reactor_position.y + 6}, player.force)
-    try_set_recipe(support, setup.recipe)
-    try_set_fluid(support, setup.fluid, 100, 25)
+
+  for _, substation_position in pairs(substation_positions) do
+    if try_create(surface, "substation", substation_position, force) then
+      placed = placed + 1
+    end
   end
 
-  local wall_y = math.floor(reactor_position.y)
-  local stone = build_test_wall_line(surface, "stone-wall", math.floor(reactor_position.x) + 4, wall_y, player.force)
-  local lead = build_test_wall_line(surface, "fk-lead-wall", math.floor(reactor_position.x) + 7, wall_y, player.force)
+  local start_x = math.floor(position.x - 12)
+  local start_y = math.floor(position.y + 20)
+  for row = 0, 3 do
+    for column = 0, 9 do
+      if try_create(surface, "solar-panel", {x = start_x + column * 3, y = start_y + row * 3}, force) then
+        placed = placed + 1
+      end
+    end
+  end
+
+  return placed
+end
+
+local function build_dwr_test_block(surface, position, force)
+  local reactor = try_create(surface, "fk-dwr-reactor", position, force)
+
+  if reactor and reactor.valid then
+    try_set_recipe(reactor, "fk-dwr-core-heating")
+    try_insert_fuel(reactor, "fk-dwr-fuel-assembly", 1)
+    try_set_fluid(reactor, "fk-primary-water", 100, 25, 1)
+    try_set_fluid(reactor, "fk-borated-water", 50, 25, 2)
+    try_set_fluid(reactor, "fk-hot-primary-water", 100, 320, 3)
+  end
+
+  local steam_generator = try_create(surface, "fk-steam-generator", {x = position.x + 7, y = position.y}, force)
+  try_set_recipe(steam_generator, "fk-dwr-steam-generation")
+  try_set_fluid(steam_generator, "fk-hot-primary-water", 100, 320, 1)
+  try_set_fluid(steam_generator, "fk-feedwater", 100, 25, 2)
+  try_set_fluid(steam_generator, "fk-primary-water", 95, 290, 3)
+  try_set_fluid(steam_generator, "steam", 100, 315, 4)
+
+  local turbine = try_create(surface, "steam-turbine", {x = position.x + 14, y = position.y}, force)
+  try_set_fluid(turbine, "steam", 200, 315, 1)
+
+  local pressurizer = try_create(surface, "fk-pressurizer", {x = position.x, y = position.y + 5}, force)
+  try_set_recipe(pressurizer, "fk-dwr-primary-loop")
+  try_set_fluid(pressurizer, "fk-primary-water", 100, 290, 1)
+
+  local eccs = try_create(surface, "fk-eccs-pump", {x = position.x - 5, y = position.y + 5}, force)
+  try_set_recipe(eccs, "fk-eccs-injection")
+  try_set_fluid(eccs, "fk-borated-water", 100, 25, 1)
+
+  local interface = try_create(surface, "fk-reactor-interface", {x = position.x - 5, y = position.y}, force)
+  build_pipe_line(surface, math.floor(position.x + 2), math.floor(position.x + 5), math.floor(position.y), force)
+  build_pipe_line(surface, math.floor(position.x + 9), math.floor(position.x + 12), math.floor(position.y), force)
+
+  return {
+    reactor = reactor,
+    steam_generator = steam_generator,
+    turbine = turbine,
+    pressurizer = pressurizer,
+    eccs = eccs,
+    interface = interface
+  }
+end
+
+local function build_swr_test_block(surface, position, force)
+  local reactor = try_create(surface, "fk-swr-reactor", position, force)
+
+  if reactor and reactor.valid then
+    try_set_recipe(reactor, "fk-swr-core-steam")
+    try_insert_fuel(reactor, "fk-swr-fuel-assembly", 1)
+    try_set_fluid(reactor, "water", 100, 25, 1)
+    try_set_fluid(reactor, "fk-wet-radioactive-steam", 100, 285, 2)
+  end
+
+  local turbine = try_create(surface, "fk-radioactive-steam-turbine", {x = position.x + 7, y = position.y}, force)
+  try_set_fluid(turbine, "fk-wet-radioactive-steam", 200, 285, 1)
+
+  local moisture_separator = try_create(surface, "fk-moisture-separator", {x = position.x + 7, y = position.y + 5}, force)
+  try_set_recipe(moisture_separator, "fk-swr-steam-drying")
+  try_set_fluid(moisture_separator, "fk-wet-radioactive-steam", 100, 285, 1)
+  try_set_fluid(moisture_separator, "steam", 80, 285, 2)
+  try_set_fluid(moisture_separator, "fk-contaminated-condensate", 20, 80, 3)
+
+  local suppression_pool = try_create(surface, "fk-suppression-pool", {x = position.x, y = position.y + 5}, force)
+  try_set_recipe(suppression_pool, "fk-condensate-cleanup")
+  try_set_fluid(suppression_pool, "water", 100, 25, 1)
+
+  local eccs = try_create(surface, "fk-eccs-pump", {x = position.x - 5, y = position.y + 5}, force)
+  try_set_recipe(eccs, "fk-eccs-injection")
+  try_set_fluid(eccs, "fk-borated-water", 100, 25, 1)
+
+  local interface = try_create(surface, "fk-reactor-interface", {x = position.x - 5, y = position.y}, force)
+  build_pipe_line(surface, math.floor(position.x + 2), math.floor(position.x + 5), math.floor(position.y), force)
+
+  return {
+    reactor = reactor,
+    turbine = turbine,
+    moisture_separator = moisture_separator,
+    suppression_pool = suppression_pool,
+    eccs = eccs,
+    interface = interface
+  }
+end
+
+local function build_test_arena(player)
+  local surface = player.surface
+  local base_position = {
+    x = math.floor(player.position.x) + 10,
+    y = math.floor(player.position.y)
+  }
+  local dwr_position = surface.find_non_colliding_position("fk-dwr-reactor", {x = base_position.x, y = base_position.y - 8}, 16, 1)
+    or {x = base_position.x, y = base_position.y - 8}
+  local swr_position = surface.find_non_colliding_position("fk-swr-reactor", {x = base_position.x, y = base_position.y + 10}, 16, 1)
+    or {x = base_position.x, y = base_position.y + 10}
+
+  local dwr = build_dwr_test_block(surface, dwr_position, player.force)
+  local swr = build_swr_test_block(surface, swr_position, player.force)
+  local power_count = build_test_power(surface, base_position, player.force)
+
+  local wall_y = math.floor((dwr_position.y + swr_position.y) / 2)
+  local wall_x = math.floor(base_position.x + 20)
+  local stone = build_test_wall_line(surface, "stone-wall", wall_x, wall_y, player.force)
+  local lead = build_test_wall_line(surface, "fk-lead-wall", wall_x + 3, wall_y, player.force)
   local concrete = build_test_wall_line(
     surface,
     "fk-lead-reinforced-concrete-wall",
-    math.floor(reactor_position.x) + 10,
+    wall_x + 6,
     wall_y,
     player.force
   )
@@ -1854,8 +1972,10 @@ local function build_test_arena(player)
   storage.fk.debug_particles = true
   player.print(
     string.format(
-      "Kernkraftwerk-Testarena: DWR=%s, Stein=%d, Blei=%d, Bleibeton=%d. Warte kurz, bis das Inventar hochlaeuft.",
-      reactor and "gebaut" or "nicht gebaut",
+      "Kernkraftwerk-Testarena: DWR=%s, SWR=%s, Teststrom=%d, Stein=%d, Blei=%d, Bleibeton=%d. DWR oben, SWR unten.",
+      dwr.reactor and "betriebsbereit" or "nicht gebaut",
+      swr.reactor and "betriebsbereit" or "nicht gebaut",
+      power_count,
       stone,
       lead,
       concrete
