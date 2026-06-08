@@ -1,8 +1,20 @@
-local function make_pipeable_reactor(name, localised_name, order, icon, categories, fluid_boxes)
+local function make_reactor_animation(filename)
+  return {
+    filename = filename,
+    width = 512,
+    height = 512,
+    frame_count = 1,
+    scale = 0.25,
+    shift = {0, -0.45}
+  }
+end
+
+local function make_pipeable_reactor(name, localised_name, order, icon, sprite, categories, fluid_boxes)
   local reactor = table.deepcopy(data.raw["assembling-machine"]["chemical-plant"])
   reactor.name = name
   reactor.localised_name = localised_name
   reactor.icon = icon
+  reactor.icon_size = 64
   reactor.minable = {
     mining_time = 1,
     result = name
@@ -23,6 +35,9 @@ local function make_pipeable_reactor(name, localised_name, order, icon, categori
   reactor.fluid_boxes_off_when_no_fluid_recipe = false
   reactor.module_slots = 0
   reactor.allowed_effects = {}
+  reactor.graphics_set = {
+    animation = make_reactor_animation(sprite)
+  }
   reactor.order = order
   return reactor
 end
@@ -121,7 +136,8 @@ data:extend({
     "fk-swr-reactor",
     {"entity-name.fk-swr-reactor"},
     "f[nuclear-energy]-a[fk-swr-reactor]",
-    "__Factorio_Kernkraftwerk__/graphics/icons/rbmk-reactor.png",
+    "__Factorio_Kernkraftwerk__/graphics/icons/swr-reactor.png",
+    "__Factorio_Kernkraftwerk__/graphics/entities/swr-reactor.png",
     {"fk-swr-reactor-core"},
     {
       machine_input_box({-1, 0}, defines.direction.west, "water"),
@@ -132,7 +148,8 @@ data:extend({
     "fk-dwr-reactor",
     {"entity-name.fk-dwr-reactor"},
     "f[nuclear-energy]-b[fk-dwr-reactor]",
-    "__base__/graphics/icons/nuclear-reactor.png",
+    "__Factorio_Kernkraftwerk__/graphics/icons/dwr-reactor.png",
+    "__Factorio_Kernkraftwerk__/graphics/entities/dwr-reactor.png",
     {"fk-dwr-reactor-core"},
     {
       machine_input_box({-1, -1}, defines.direction.west, "fk-primary-water"),

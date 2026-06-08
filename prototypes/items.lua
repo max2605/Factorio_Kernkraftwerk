@@ -5,6 +5,7 @@ local function make_reactor_item(name, order, icon)
     type = "item",
     name = name,
     icon = icon,
+    icon_size = 64,
     subgroup = "energy",
     order = order,
     inventory_move_sound = item_sounds.reactor_inventory_move,
@@ -80,12 +81,12 @@ data:extend({
   make_reactor_item(
     "fk-swr-reactor",
     "f[nuclear-energy]-a[fk-swr-reactor]",
-    "__Factorio_Kernkraftwerk__/graphics/icons/rbmk-reactor.png"
+    "__Factorio_Kernkraftwerk__/graphics/icons/swr-reactor.png"
   ),
   make_reactor_item(
     "fk-dwr-reactor",
     "f[nuclear-energy]-b[fk-dwr-reactor]",
-    "__base__/graphics/icons/nuclear-reactor.png"
+    "__Factorio_Kernkraftwerk__/graphics/icons/dwr-reactor.png"
   ),
   make_placeable_item(
     "fk-radioactive-steam-turbine",
