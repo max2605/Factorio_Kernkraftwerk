@@ -27,7 +27,7 @@ local function make_pipeable_reactor(name, localised_name, order, icon, categori
   return reactor
 end
 
-local function reactor_input_box(position, direction, filter)
+local function machine_input_box(position, direction, filter)
   return {
     production_type = "input",
     volume = 200,
@@ -38,7 +38,7 @@ local function reactor_input_box(position, direction, filter)
   }
 end
 
-local function reactor_output_box(position, direction, filter)
+local function machine_output_box(position, direction, filter)
   return {
     production_type = "output",
     volume = 200,
@@ -63,7 +63,7 @@ local function make_wall(name, localised_name, max_health, mining_time, result, 
   return wall
 end
 
-local function make_nuclear_machine(name, localised_name, order, icon, health, speed, energy_usage)
+local function make_nuclear_machine(name, localised_name, order, icon, health, speed, energy_usage, fluid_boxes)
   local machine = table.deepcopy(data.raw["assembling-machine"]["chemical-plant"])
   machine.name = name
   machine.localised_name = localised_name
@@ -78,6 +78,10 @@ local function make_nuclear_machine(name, localised_name, order, icon, health, s
   machine.energy_usage = energy_usage
   machine.module_slots = 0
   machine.allowed_effects = {}
+  if fluid_boxes then
+    machine.fluid_boxes = fluid_boxes
+    machine.fluid_boxes_off_when_no_fluid_recipe = false
+  end
   machine.order = order
   return machine
 end
@@ -120,8 +124,8 @@ data:extend({
     "__Factorio_Kernkraftwerk__/graphics/icons/rbmk-reactor.png",
     {"fk-swr-reactor-core"},
     {
-      reactor_input_box({-1, 0}, defines.direction.west, "water"),
-      reactor_output_box({1, 0}, defines.direction.east, "fk-wet-radioactive-steam")
+      machine_input_box({-1, 0}, defines.direction.west, "water"),
+      machine_output_box({1, 0}, defines.direction.east, "fk-wet-radioactive-steam")
     }
   ),
   make_pipeable_reactor(
@@ -131,9 +135,9 @@ data:extend({
     "__base__/graphics/icons/nuclear-reactor.png",
     {"fk-dwr-reactor-core"},
     {
-      reactor_input_box({-1, -0.5}, defines.direction.west, "fk-primary-water"),
-      reactor_input_box({-1, 0.5}, defines.direction.west, "fk-borated-water"),
-      reactor_output_box({1, 0}, defines.direction.east, "fk-hot-primary-water")
+      machine_input_box({-1, -1}, defines.direction.west, "fk-primary-water"),
+      machine_input_box({-1, 1}, defines.direction.west, "fk-borated-water"),
+      machine_output_box({1, 0}, defines.direction.east, "fk-hot-primary-water")
     }
   ),
   make_radioactive_steam_turbine(),
@@ -192,7 +196,13 @@ data:extend({
     "__base__/graphics/icons/boiler.png",
     450,
     1.0,
-    "1.5MW"
+    "1.5MW",
+    {
+      machine_input_box({-1, 0}, defines.direction.west, "fk-hot-primary-water"),
+      machine_input_box({0, -1}, defines.direction.north, "fk-feedwater"),
+      machine_output_box({0, 1}, defines.direction.south, "fk-primary-water"),
+      machine_output_box({1, 0}, defines.direction.east, "steam")
+    }
   ),
   make_nuclear_machine(
     "fk-pressurizer",
